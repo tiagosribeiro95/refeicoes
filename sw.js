@@ -1,5 +1,5 @@
 // Cache da app para funcionar offline. Mudar CACHE ao alterar ficheiros.
-const CACHE = 'ref-v17';
+const CACHE = 'ref-v18';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
@@ -15,6 +15,11 @@ self.addEventListener('fetch', e => {
   if (url.origin === location.origin){
     e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html'))));
+    return;
+  }
+  // Imagens dos exercícios: cache primeiro (funcionam sem rede depois de vistas uma vez).
+  if (url.hostname === 'raw.githubusercontent.com' && url.pathname.includes('/free-exercise-db/')){
+    e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return res; })));
     return;
   }
   // Leitor de PDF (cdnjs): cache primeiro.
