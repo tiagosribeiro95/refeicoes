@@ -248,7 +248,7 @@ nav.tabs button.on{color:var(--brand)}
    Tudo fica no dispositivo (localStorage). O PDF é lido
    localmente com pdf.js; nada é enviado para servidores.
    ========================================================= */
-const APP_VER = 'v21';
+const APP_VER = 'v22';
 const LS_KEY = 'refeicoes.v1';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
@@ -1528,7 +1528,12 @@ const MACHINES = [
     ['Sentado, costas apoiadas, pegas ao lado do corpo.'], ['Empurra as pegas para baixo até quase esticar; sobe devagar.'], 'Expira ao empurrar.', ['Encolher os ombros.', 'Inclinar o tronco para a frente.']),
   // Cardio em máquina
   MX('walk', 'cardio', 'Passadeira (caminhar)', 'Treadmill', 'Cardio', 'Walking_Treadmill',
-    ['Começa sem inclinação.'], ['Passos naturais, braços a acompanhar, ritmo em que consegues falar.'], 'Respiração normal.', ['Agarrar-te às barras o tempo todo.'], { cardio: true }),
+    ['Começa sem inclinação.'], ['Passos naturais, braços a acompanhar, ritmo em que consegues falar.'], 'Respiração normal.', ['Agarrar-te às barras o tempo todo.'], { cardio: true, treadmill: true }),
+  MX('incline_walk', 'cardio', 'Passadeira inclinada (12-3-30)', 'Passadeira com inclinação', 'Cardio', 'Walking_Treadmill',
+    ['Acerta a inclinação e a velocidade antes de começar; sobe aos poucos nos primeiros minutos.'],
+    ['Caminha direito, passos naturais, braços a acompanhar.', 'Objetivo do treino: 12 % de inclinação, 4,8 km/h, 30 minutos.'],
+    'Deves conseguir dizer frases curtas enquanto caminhas.', ['Agarrar-te às barras (tira quase todo o esforço).', 'Começar logo nos 12 % e 30 min.', 'Inclinar o tronco para a frente.'],
+    { cardio: true, treadmill: true, note: 'Começa mais leve (ex.: 5–8 % e 15–20 min) e sobe aos poucos até 12 % e 30 min. Pára se tiveres tonturas, falta de ar ou dor.' }),
   MX('bike', 'cardio', 'Bicicleta', 'Bicicleta estática', 'Cardio', 'Bicycling_Stationary',
     ['Selim à altura da anca; com o pé em baixo, o joelho fica ligeiramente dobrado.'], ['Pedala com resistência baixa, ritmo em que consegues falar.'], 'Respiração normal e regular.', ['Resistência alta logo de início.'], { cardio: true }),
   MX('x_recumbent', 'cardio', 'Bicicleta reclinada', 'Recumbent Bike', 'Cardio', 'Recumbent_Bike',
@@ -1546,7 +1551,7 @@ const ALTS = {
   chest_press: ['x_converging', 'x_benchpress', 'incline_press', 'pec_deck', 'x_smithbench'], row: ['x_cablerow', 'x_highrow', 'pulldown'],
   biceps: ['x_cablecurl', 'preacher', 'x_cablepreacher'], triceps: ['x_pushdown', 'x_ropepushdown', 'x_dip'],
   lateral_raise: ['x_cablelateral', 'x_reversefly', 'x_shoulderpress'],
-  bike: ['x_recumbent', 'x_elliptical', 'walk'], walk: ['x_elliptical', 'bike', 'x_recumbent']
+  incline_walk: ['walk', 'x_elliptical', 'bike', 'x_recumbent'], bike: ['x_recumbent', 'x_elliptical', 'walk'], walk: ['x_elliptical', 'bike', 'x_recumbent']
 };
 const machFor = it => it && (MACH[it.id] || (it.name ? MACHINES.find(m => norm(it.name).includes(norm(m.name))) : null)) || null;
 const ZONES = [
@@ -1563,9 +1568,9 @@ function zoneOf(it){
 
 /* ---------- Plano base: só máquinas, A/B, ênfase em peito e braços ---------- */
 const PLAN_IDS = ['squat', 'leg_extension', 'leg_curl', 'chest_press', 'row', 'biceps', 'triceps', 'lateral_raise'];
-const PLAN_VER = 2;
+const PLAN_VER = 3;
 function machinePlan(prev){
-  const strength = () => ({ name: 'Força · corpo inteiro + cardio ligeiro', tag: '', strength: true, bike: true, walk: false, rest: false });
+  const strength = () => ({ name: 'Força · corpo inteiro + passadeira inclinada', tag: '', strength: true, bike: true, walk: false, rest: false });
   const cardio = () => ({ name: 'Cardio na máquina', tag: '', strength: false, bike: false, walk: true, rest: false });
   const keep = k => prev && Array.isArray(prev[k]) && prev[k].length ? prev[k] : null;
   return {
@@ -1573,7 +1578,7 @@ function machinePlan(prev){
     week: [strength(), cardio(), strength(), cardio(), strength(), cardio(), { name: 'Descanso', tag: '', strength: false, bike: false, walk: false, rest: true }],
     warmup: '5–10 min leves na passadeira ou bicicleta. Começa com 1–2 séries de 10–12 repetições, carga leve (esforço 3–4 em 10). Descansa 60–120 s entre séries e expira durante o esforço.',
     exercises: PLAN_IDS.map(id => { const m = MACH[id]; return { id, name: m.name, machine: m.machine, alt: '', muscles: m.muscles, session: '', sets: '1–2', reps: '10–12' }; }),
-    cardio: [{ id: 'bike', name: 'Bicicleta no fim', duration: '10–15 min após a força, se te sentires bem', intensity: 'resistência baixa' },
+    cardio: [{ id: 'incline_walk', name: 'Passadeira inclinada (12-3-30)', duration: 'até 30 min no fim do treino', intensity: 'objetivo 12 % · 4,8 km/h' },
              { id: 'walk', name: 'Passadeira', duration: '20–30 min', intensity: 'ritmo confortável, sem inclinação no início' }],
     abs: { title: 'Abdómen', intro: 'Bloqueado até teres autorização médica específica para esforço abdominal (a autorização para força não chega).',
            exercises: [{ id: 'ab_crunch', name: MACH.ab_crunch.name, machine: MACH.ab_crunch.machine, goal: 'Começar muito leve, só com autorização' }] },
@@ -1601,7 +1606,7 @@ function sessionItems(plan, date){
   // Sessões A/B: um exercício com "Sessão" só entra nos dias dessa sessão; sem coluna/etiqueta entra em todos.
   const ord = (plan.order && plan.order[w.tag]) || null, rank = e => ord ? ord.indexOf(e.id) : 0;
   if (w.strength) plan.exercises.filter(e => !w.tag || !e.session || e.session.split(/[^A-Z]+/).includes(w.tag)).sort((a, b) => rank(a) - rank(b)).forEach(e => items.push(swapped({ kind: 'ex', ...e }, date)));
-  const bike = plan.cardio.find(c => c.id === 'bike' || /bicicleta/i.test(c.name)), walk = plan.cardio.find(c => c.id === 'walk' || /caminhada|passadeira/i.test(c.name));
+  const bike = plan.cardio.find(c => c.id === 'incline_walk') || plan.cardio.find(c => c.id === 'bike' || /bicicleta/i.test(c.name)), walk = plan.cardio.find(c => c.id === 'walk') || plan.cardio.find(c => c.id !== 'incline_walk' && /caminhada|passadeira/i.test(c.name));
   if (w.bike && bike) items.push(swapped({ kind: 'cardio', ...bike }, date));
   if (w.walk && walk) items.push(swapped({ kind: 'cardio', ...walk }, date));
   const ids = new Set(items.map(i => i.id));
@@ -1619,7 +1624,7 @@ function lastLog(id, before){
   const days = Object.keys(L).filter(d => d < before && L[d][id] && L[d][id].status !== 'ignorado' && L[d][id].status !== 'bloqueado' && (L[d][id].status === 'concluido' || logSummary(L[d][id]))).sort();
   return days.length ? { date: days[days.length - 1], ...L[days[days.length - 1]][id] } : null;
 }
-const logSummary = l => [l.alt ? 'alternativa' : '', l.kg != null ? fmtNum(l.kg) + ' kg' : '', l.sets != null || l.reps != null ? `${l.sets ?? '?'}×${l.reps ?? '?'}` : '', l.dur != null ? l.dur + ' min' : '', l.rpe != null ? 'esforço ' + l.rpe : ''].filter(Boolean).join(' · ');
+const logSummary = l => [l.alt ? 'alternativa' : '', l.kg != null ? fmtNum(l.kg) + ' kg' : '', l.sets != null || l.reps != null ? `${l.sets ?? '?'}×${l.reps ?? '?'}` : '', l.dur != null ? l.dur + ' min' : '', l.incl != null ? fmtNum(l.incl) + ' %' : '', l.vel != null ? fmtNum(l.vel) + ' km/h' : '', l.rpe != null ? 'esforço ' + l.rpe : ''].filter(Boolean).join(' · ');
 
 /* ---------- Imagens ---------- */
 const EXIMG = id => [0, 1].map(i => `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/${id}/${i}.jpg`);
@@ -1855,7 +1860,8 @@ function renderSession(){
       <div class="target">🎯 ${cardio ? `${esc(it.duration || '')}${it.intensity ? ' · ' + esc(it.intensity) : ''}` : `${esc(it.sets || '1–2')} séries × ${esc(it.reps || '10–12')} repetições`}</div>
       <div class="small muted">${last ? `Última vez (${fmtDay(last.date)}): ${esc(logSummary(last) || '✓')}` : cardio ? '' : 'Primeira vez: escolhe uma carga leve.'}</div>
       ${locked ? '<p class="small warn">🔒 Bloqueado até registares autorização médica específica.</p>' : cardio ? `
-        <div class="steps one">${stepper('dur', 'Minutos', l.dur ?? '', 5)}</div>
+        <div class="steps one">${stepper('dur', 'Minutos', l.dur ?? (last ? last.dur : null) ?? '', 5)}</div>
+        ${m && m.treadmill ? `<div class="steps">${stepper('incl', 'Inclinação (%)', l.incl ?? (last ? last.incl : null), 1)}${stepper('vel', 'Velocidade (km/h)', l.vel ?? (last ? last.vel : null), 0.5)}</div>` : ''}
         <button class="btn primary block big" onclick="gymFinish()">${st === 'concluido' ? '✓ Feito' : '✓ Marcar como feito'}</button>` : `
         <div class="steps">${stepper('kg', 'Carga (kg)', kg, 2.5)}${stepper('reps', 'Repetições', reps, 1)}</div>
         <button class="btn primary block big" onclick="gymSet()">✓ Série feita${sets ? ` <span class="setc">${'●'.repeat(Math.min(sets, 6))}</span>` : ''}</button>
@@ -1929,7 +1935,7 @@ function gymMark(status){
 }
 function gymFinish(){
   const it = curItems()[gymIdx];
-  if (it.kind === 'cardio'){ const v = numPT(($('#gs_dur') || {}).value); if (v != null) setGymLog(it.id, 'dur', String(v)); }
+  if (it.kind === 'cardio') for (const k of ['dur', 'incl', 'vel']){ const v = numPT(($('#gs_' + k) || {}).value); if (v != null) setGymLog(it.id, k, String(v)); }
   stopRest(true);
   setGymLog(it.id, 'status', 'concluido');
   const items = curItems(), next = items.findIndex((x, i) => i > gymIdx && !gymLog(gymDate, x.id).status);
@@ -1941,7 +1947,7 @@ function setGymLog(id, k, v){
   const L = (G.logs[d] ||= {}), l = (L[id] ||= {});
   if (k === 'status' || k === 'notes'){ if (v) l[k] = v; else delete l[k]; }
   else if (k === 'alt'){ if (v) l.alt = 1; else delete l.alt; }
-  else { const n = numPT(v); if (n == null) delete l[k]; else l[k] = (k === 'rpe') ? Math.max(0, Math.min(10, Math.round(n))) : (k === 'kg' ? Math.round(n * 10) / 10 : Math.round(n)); }
+  else { const n = numPT(v); if (n == null) delete l[k]; else l[k] = (k === 'rpe') ? Math.max(0, Math.min(10, Math.round(n))) : (['kg', 'incl', 'vel'].includes(k) ? Math.round(n * 10) / 10 : Math.round(n)); }
   if (!Object.keys(l).length) delete L[id];
   if (!Object.keys(L).length) delete G.logs[d];
   save();
