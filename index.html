@@ -152,6 +152,12 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-to
 .setc{letter-spacing:2px;font-size:13px}
 .navrow{display:flex;gap:8px;margin:12px 0}
 .navrow .btn{flex:1}
+.alts{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;-webkit-overflow-scrolling:touch}
+.alt{flex:none;width:112px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:6px;display:flex;flex-direction:column;gap:4px;cursor:pointer;text-align:left;font-size:13px!important;line-height:1.25}
+.alt .thumb{width:96px;height:70px}
+.alt.on{border-color:var(--brand)}
+.alt i{font-style:normal;font-size:11px;color:var(--brand);font-weight:600}
+.alt[disabled]{opacity:.45}
 /* Corpo */
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .stat{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
@@ -242,7 +248,7 @@ nav.tabs button.on{color:var(--brand)}
    Tudo fica no dispositivo (localStorage). O PDF é lido
    localmente com pdf.js; nada é enviado para servidores.
    ========================================================= */
-const APP_VER = 'v20';
+const APP_VER = 'v21';
 const LS_KEY = 'refeicoes.v1';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
@@ -1465,16 +1471,40 @@ const MACHINES = [
   MX('triceps', 'bracos', 'Tríceps na máquina', 'Triceps Extension Machine', 'Tríceps', 'Machine_Triceps_Extension',
     ['Cotovelos apoiados e alinhados com o eixo da máquina.'],
     ['Estica os braços sem mexer os cotovelos.', 'Volta devagar.'], 'Expira ao esticar, inspira ao voltar.', ['Cotovelos a abrir.', 'Dar impulso com o tronco.']),
+  MX('squat', 'pernas', 'Agachamento (Leg press)', 'Leg Press', 'Quadríceps, glúteos', 'Leg_Press',
+    ['Costas e cabeça apoiadas; pés na plataforma à largura dos ombros, a meio da altura.'], ['Dobra os joelhos devagar até onde for confortável (no máximo ~90°).', 'Empurra com os calcanhares até quase esticar.'], 'Inspira ao dobrar, expira ao empurrar.', ['Joelhos perto da barriga.', 'Bloquear os joelhos em cima.', 'Carga alta.'],
+    { note: 'Amplitude curta, sem os joelhos se aproximarem da barriga. Começa sem carga extra.' }),
+  MX('lateral_raise', 'ombros', 'Elevação lateral', 'Lateral Raise Machine', 'Ombros', 'Cable_Seated_Lateral_Raise',
+    ['Ombro alinhado com o eixo; almofadas na parte de fora dos braços.'], ['Eleva os braços para os lados até à altura dos ombros; desce devagar.'], 'Expira ao subir, inspira ao descer.', ['Encolher os ombros.', 'Subir acima dos ombros.', 'Dar impulso.'],
+    { imgNote: 'foto do mesmo movimento na polia' }),
   // Opções para trocar ou acrescentar
+  MX('x_smithsquat', 'pernas', 'Agachamento no Smith', 'Smith Machine', 'Quadríceps, glúteos', 'Smith_Machine_Squat',
+    ['Barra guiada à altura dos ombros; pés ligeiramente à frente da barra.'], ['Desce devagar só até onde for confortável; sobe empurrando com os calcanhares.'], 'Inspira ao descer, expira ao subir.', ['Forçar a profundidade.', 'Carga alta.'],
+    { note: 'A barra sozinha já pesa ~15–20 kg: começa só com a barra.' }),
+  MX('x_combo', 'pernas', 'Máquina combinada extensão/flexão', 'Leg Extension / Leg Curl', 'Quadríceps e isquiotibiais', 'Leg_Extensions',
+    ['Muda o rolo/pino para o modo extensão ou flexão.', 'Joelho alinhado com o eixo.'], ['Movimento controlado, 2–3 s a voltar.'], 'Expira no esforço.', ['Dar balanço.']),
+  MX('x_standingcurl', 'pernas', 'Flexão de pernas de pé', 'Standing Leg Curl', 'Isquiotibiais', 'Standing_Leg_Curl',
+    ['De pé, apoiado na máquina; rolo atrás do tornozelo, joelho alinhado com o eixo.'], ['Dobra o joelho levando o calcanhar para trás; volta devagar. Troca de perna.'], 'Expira ao dobrar.', ['Rodar a anca.']),
+  MX('x_converging', 'peito', 'Press de peito convergente', 'Converging Chest Press', 'Peito, tríceps', 'Leverage_Chest_Press',
+    ['Banco ajustado para as pegas ficarem à altura do meio do peito.'], ['Empurra: as pegas juntam-se à frente; volta devagar.'], 'Expira ao empurrar.', ['Arquear as costas.'], { imgNote: 'máquina semelhante' }),
+  MX('x_smithbench', 'peito', 'Press de peito no Smith', 'Smith Machine (banco)', 'Peito, tríceps', 'Smith_Machine_Bench_Press',
+    ['Deitado no banco, barra por cima do meio do peito.'], ['Desce a barra devagar até perto do peito e empurra.'], 'Expira ao empurrar.', ['Bater a barra no peito.'], { note: 'A barra sozinha já pesa ~15–20 kg.' }),
+  MX('x_cablerow', 'costas', 'Remada sentada na polia', 'Seated Cable Row', 'Costas, bíceps', 'Seated_Cable_Rows',
+    ['Sentado, pés nos apoios, joelhos ligeiramente dobrados; tronco direito.'], ['Puxa a pega até à barriga, cotovelos junto ao corpo; volta devagar.'], 'Expira ao puxar.', ['Inclinar o tronco para trás e para a frente.']),
+  MX('x_cablecurl', 'bracos', 'Bíceps na polia baixa', 'Polia baixa com barra', 'Bíceps', 'Standing_Biceps_Cable_Curl',
+    ['De pé, perto da polia, cotovelos junto ao corpo.'], ['Dobra os cotovelos levando a barra ao peito; desce devagar.'], 'Expira ao subir.', ['Balançar o corpo.']),
+  MX('x_cablepreacher', 'bracos', 'Bíceps Scott na polia', 'Polia + banco Scott', 'Bíceps', 'Cable_Preacher_Curl',
+    ['Braços apoiados na almofada, polia baixa à frente.'], ['Dobra os cotovelos e desce devagar.'], 'Expira ao subir.', ['Esticar de repente em baixo.']),
+  MX('x_pushdown', 'bracos', 'Tríceps na polia (barra)', 'Triceps Pushdown', 'Tríceps', 'Triceps_Pushdown',
+    ['De pé, barra à altura do peito, cotovelos colados ao corpo.'], ['Estica os braços até baixo sem mexer os cotovelos; volta devagar.'], 'Expira ao esticar.', ['Cotovelos a abrir.', 'Inclinar o tronco sobre a barra.']),
+  MX('x_ropepushdown', 'bracos', 'Tríceps na polia (corda)', 'Triceps Pushdown com corda', 'Tríceps', 'Triceps_Pushdown_-_Rope_Attachment',
+    ['De pé, corda à altura do peito, cotovelos colados ao corpo.'], ['Estica os braços e abre ligeiramente a corda em baixo; volta devagar.'], 'Expira ao esticar.', ['Cotovelos a abrir.']),
   MX('x_abductor', 'pernas', 'Abdução de anca', 'Hip Abductor', 'Glúteos (lado da anca)', 'Thigh_Abductor',
     ['Costas apoiadas; almofadas por fora dos joelhos.'], ['Abre as pernas para os lados e volta devagar.'], 'Expira ao abrir, inspira ao fechar.', ['Dar impulso.', 'Inclinar o tronco para a frente.']),
   MX('x_adductor', 'pernas', 'Adução de anca', 'Hip Adductor', 'Parte de dentro da coxa', 'Thigh_Adductor',
     ['Costas apoiadas; almofadas por dentro dos joelhos, abertura confortável.'], ['Junta as pernas devagar e volta controlando.'], 'Expira ao fechar, inspira ao abrir.', ['Abrir demasiado no início.']),
   MX('x_calf', 'pernas', 'Gémeos sentado', 'Seated Calf Raise', 'Gémeos', 'Seated_Calf_Raise',
     ['Almofada sobre as coxas, perto dos joelhos; pontas dos pés na plataforma.'], ['Sobe nas pontas dos pés, pausa e desce até sentir alongar.'], 'Expira ao subir.', ['Movimentos curtos e rápidos.']),
-  MX('x_legpress', 'pernas', 'Leg press', 'Leg Press', 'Quadríceps, glúteos', 'Leg_Press',
-    ['Costas e cabeça apoiadas; pés na plataforma à largura dos ombros.'], ['Dobra os joelhos devagar até cerca de 90°.', 'Empurra com os calcanhares até quase esticar.'], 'Inspira ao dobrar, expira ao empurrar.', ['Joelhos perto da barriga.', 'Bloquear os joelhos em cima.'],
-    { note: 'Só se autorizado: não dobres tanto que os joelhos se aproximem da barriga.' }),
   MX('x_hacksquat', 'pernas', 'Agachamento na máquina (Hack)', 'Hack Squat', 'Quadríceps, glúteos', 'Hack_Squat',
     ['Costas e ombros encostados às almofadas; pés a meio da plataforma.'], ['Desce devagar só até onde for confortável e sobe empurrando com os calcanhares.'], 'Inspira ao descer, expira ao subir.', ['Forçar a profundidade.', 'Joelhos a fugir para dentro.'],
     { note: 'Só se autorizado: carga leve e amplitude confortável.' }),
@@ -1486,9 +1516,8 @@ const MACHINES = [
     ['Sentado com as coxas presas; pegas acima da cabeça.'], ['Puxa as pegas para baixo e para trás, cotovelos junto ao corpo; volta devagar.'], 'Expira ao puxar.', ['Balançar o tronco.']),
   MX('x_closepulldown', 'costas', 'Puxada com pega fechada', 'Lat Pulldown (pega V)', 'Costas, bíceps', 'Close-Grip_Front_Lat_Pulldown',
     ['Como na puxada à frente, com a pega fechada.'], ['Puxa até ao peito com os cotovelos junto ao corpo; sobe devagar.'], 'Expira ao puxar.', ['Inclinar muito o tronco para trás.']),
-  MX('x_lateral', 'ombros', 'Elevação lateral (máquina)', 'Lateral Raise Machine', 'Ombros', 'Cable_Seated_Lateral_Raise',
-    ['Ombro alinhado com o eixo; almofadas na parte de fora dos braços.'], ['Eleva os braços para os lados até à altura dos ombros; desce devagar.'], 'Expira ao subir.', ['Encolher os ombros.', 'Subir acima dos ombros.'],
-    { imgNote: 'foto do mesmo movimento' }),
+  MX('x_cablelateral', 'ombros', 'Elevação lateral na polia', 'Polia baixa (um braço)', 'Ombros', 'Cable_Seated_Lateral_Raise',
+    ['De lado para a polia baixa, pega na mão de fora.'], ['Eleva o braço para o lado até à altura do ombro; desce devagar. Troca de braço.'], 'Expira ao subir.', ['Encolher o ombro.'], { note: 'Só se for confortável.' }),
   MX('x_shoulderpress', 'ombros', 'Press de ombros', 'Shoulder Press', 'Ombros, tríceps', 'Leverage_Shoulder_Press',
     ['Banco ajustado para as pegas ficarem à altura dos ombros; costas apoiadas.'], ['Empurra para cima sem bloquear os cotovelos; desce devagar.'], 'Expira ao empurrar. Nunca prendas a respiração.', ['Arquear a lombar.'],
     { note: 'Carga leve: empurrar por cima da cabeça aumenta a pressão na barriga.' }),
@@ -1512,6 +1541,13 @@ const MACHINES = [
     { note: 'Esforço abdominal: só com autorização médica específica.' })
 ];
 const MACH = Object.fromEntries(MACHINES.map(m => [m.id, m]));
+const ALTS = {
+  squat: ['x_hacksquat', 'x_smithsquat'], leg_extension: ['x_combo'], leg_curl: ['x_standingcurl', 'x_combo'],
+  chest_press: ['x_converging', 'x_benchpress', 'incline_press', 'pec_deck', 'x_smithbench'], row: ['x_cablerow', 'x_highrow', 'pulldown'],
+  biceps: ['x_cablecurl', 'preacher', 'x_cablepreacher'], triceps: ['x_pushdown', 'x_ropepushdown', 'x_dip'],
+  lateral_raise: ['x_cablelateral', 'x_reversefly', 'x_shoulderpress'],
+  bike: ['x_recumbent', 'x_elliptical', 'walk'], walk: ['x_elliptical', 'bike', 'x_recumbent']
+};
 const machFor = it => it && (MACH[it.id] || (it.name ? MACHINES.find(m => norm(it.name).includes(norm(m.name))) : null)) || null;
 const ZONES = [
   { id: 'peito', label: 'Peito' }, { id: 'bracos', label: 'Braços' }, { id: 'costas', label: 'Costas' }, { id: 'ombros', label: 'Ombros' },
@@ -1526,20 +1562,18 @@ function zoneOf(it){
 }
 
 /* ---------- Plano base: só máquinas, A/B, ênfase em peito e braços ---------- */
-const PLAN_A = ['leg_extension', 'leg_curl', 'chest_press', 'pec_deck', 'row', 'biceps', 'triceps'];
-const PLAN_B = ['leg_extension', 'leg_curl', 'incline_press', 'pec_deck', 'pulldown', 'preacher', 'triceps'];
+const PLAN_IDS = ['squat', 'leg_extension', 'leg_curl', 'chest_press', 'row', 'biceps', 'triceps', 'lateral_raise'];
+const PLAN_VER = 2;
 function machinePlan(prev){
-  const ids = [...new Set([...PLAN_A, ...PLAN_B])];
-  const strength = (tag) => ({ name: `Treino ${tag} · peito e braços`, tag, strength: true, bike: true, walk: false, rest: false });
+  const strength = () => ({ name: 'Força · corpo inteiro + cardio ligeiro', tag: '', strength: true, bike: true, walk: false, rest: false });
   const cardio = () => ({ name: 'Cardio na máquina', tag: '', strength: false, bike: false, walk: true, rest: false });
   const keep = k => prev && Array.isArray(prev[k]) && prev[k].length ? prev[k] : null;
   return {
-    title: 'Plano só máquinas (A/B)', builtin: 1, order: { A: PLAN_A, B: PLAN_B },
-    week: [strength('A'), cardio(), strength('B'), cardio(), strength('A'), cardio(), { name: 'Descanso', tag: '', strength: false, bike: false, walk: false, rest: true }],
+    title: 'Plano de treino (máquinas)', builtin: PLAN_VER,
+    week: [strength(), cardio(), strength(), cardio(), strength(), cardio(), { name: 'Descanso', tag: '', strength: false, bike: false, walk: false, rest: true }],
     warmup: '5–10 min leves na passadeira ou bicicleta. Começa com 1–2 séries de 10–12 repetições, carga leve (esforço 3–4 em 10). Descansa 60–120 s entre séries e expira durante o esforço.',
-    exercises: ids.map(id => { const m = MACH[id]; return { id, name: m.name, machine: m.machine, alt: '', muscles: m.muscles,
-      session: [PLAN_A.includes(id) ? 'A' : '', PLAN_B.includes(id) ? 'B' : ''].filter(Boolean).join('/'), sets: '1–2', reps: '10–12' }; }),
-    cardio: [{ id: 'bike', name: 'Bicicleta no fim (opcional)', duration: '10–15 min, se te sentires bem', intensity: 'resistência baixa' },
+    exercises: PLAN_IDS.map(id => { const m = MACH[id]; return { id, name: m.name, machine: m.machine, alt: '', muscles: m.muscles, session: '', sets: '1–2', reps: '10–12' }; }),
+    cardio: [{ id: 'bike', name: 'Bicicleta no fim', duration: '10–15 min após a força, se te sentires bem', intensity: 'resistência baixa' },
              { id: 'walk', name: 'Passadeira', duration: '20–30 min', intensity: 'ritmo confortável, sem inclinação no início' }],
     abs: { title: 'Abdómen', intro: 'Bloqueado até teres autorização médica específica para esforço abdominal (a autorização para força não chega).',
            exercises: [{ id: 'ab_crunch', name: MACH.ab_crunch.name, machine: MACH.ab_crunch.machine, goal: 'Começar muito leve, só com autorização' }] },
@@ -1549,11 +1583,11 @@ function machinePlan(prev){
     context: [], importedAt: new Date().toISOString()
   };
 }
-const LEGACY_NAMES = { squat: 'Agachamento assistido', lateral_raise: 'Elevação lateral', pallof: 'Pallof press', x_pecdeck: 'Aberturas (Pec Deck)',
+const LEGACY_NAMES = { pallof: 'Pallof press', x_pecdeck: 'Aberturas (Pec Deck)',
   x_pulldown: 'Puxada à frente', x_preacher: 'Bíceps no banco Scott', x_rope: 'Tríceps na polia com corda', x_cablepress: 'Press de peito na polia', x_treadmill: 'Passadeira' };
 // Troca única para o plano só de máquinas (o plano antigo tinha exercícios sem máquina). Registos mantêm-se.
 function migrateMachines(G){
-  if (G.migMachines) return;
+  if (G.migMachines && G.plan && G.plan.builtin === PLAN_VER) return;
   const old = G.plan;
   G.names = Object.assign({}, LEGACY_NAMES, G.names || {});
   if (old) for (const e of [...(old.exercises || []), ...(old.cardio || []), ...((old.abs || {}).exercises || [])]) if (!MACH[e.id]) G.names[e.id] = e.name;
@@ -1729,9 +1763,6 @@ function renderTreino(){
           <button class="btn block" onclick="openSession('${today}', true)">Abdominais hoje</button><div style="height:6px"></div>
           <button class="btn small danger" onclick="revokeAbs()">Retirar autorização</button>`
         : `<button class="btn block" onclick="authAbs()">Registar autorização médica específica</button>`}</div>` : ''}
-      <p class="small muted" style="margin:0">Plano: ${esc(plan.title)}${plan.builtin ? '' : ' · carregado em ' + new Date(plan.importedAt).toLocaleDateString('pt-PT')}</p>
-      ${plan.builtin ? '' : `<button class="btn block" onclick="resetMachinePlan()">Voltar ao plano só máquinas</button>`}
-      <div class="row"><button class="btn small" onclick="pickGym()">Carregar plano (.md)</button><button class="btn small" onclick="pasteGym()">Colar texto</button></div>
     </div></details>`;
 }
 function resetMachinePlan(){
@@ -1837,8 +1868,8 @@ function renderSession(){
       ${!locked && !cardio && sets && st !== 'concluido' ? `<button class="btn primary" style="flex:2" onclick="gymFinish()">Terminar ✓</button>`
         : `<button class="btn ${isLast ? '' : 'primary'}" style="flex:2" onclick="gymGo(${gymIdx + 1})">${isLast ? 'Fim do treino' : 'Seguinte ▶'}</button>`}
     </div>
-    ${guideBlock(m)}
     ${!gymAbs && !it.extra ? swapBlock(it, items, d) : it.extra ? `<button class="btn block small" onclick="removeExtra('${it.id}')">Tirar este exercício de hoje</button>` : ''}
+    ${guideBlock(m)}
     <details class="card note" ${l.notes ? 'open' : ''}><summary><b>📝 Notas</b></summary><input type="text" style="margin-top:8px" value="${esc(l.notes || '')}" placeholder="Ex.: banco na posição 4" onchange="setGymLog('${it.id}','notes',this.value)"></details>
     ${!cardio && !locked ? `<div class="restbar" id="restbar">${restLeft ? `<span>⏱️ Descanso <b id="restLeft">${Math.floor(restLeft / 60)}:${pad(restLeft % 60)}</b></span><button class="btn small" onclick="stopRest()">Parar</button>`
       : `<span>Descanso</span><span>${[60, 90, 120].map(s => `<button class="btn small ${(G.restSec || 90) === s ? 'primary' : ''}" onclick="setRestSec(${s})">${s} s</button>`).join(' ')}</span>`}</div>` : ''}
@@ -1846,17 +1877,19 @@ function renderSession(){
   if (restLeft) tickRest();
 }
 function swapBlock(it, items, d){
-  const slot = it.slot || it.id, base = machFor({ id: slot, name: it.name }) || machFor(it), z = base ? base.zone : zoneOf(it);
+  const G = gymState(), slot = it.slot || it.id, base = MACH[slot] || machFor(it), z = base ? base.zone : zoneOf(it);
   const inSession = new Set(items.map(x => x.id));
-  const opts = MACHINES.filter(m => m.zone === z && m.id !== it.id && !inSession.has(m.id));
-  const orig = (MACH[slot] || gymState().plan.exercises.find(e => e.id === slot) || {}).name || slot;
-  if (!opts.length && !it.swapped) return '';
-  return `<details class="card note"><summary><b>🔄 Máquina ocupada ou não há? Trocar</b></summary>
-    ${it.swapped ? `<button class="btn block small" style="margin-top:8px" onclick="setSwap('${slot}','',false)">Voltar ao original: ${esc(orig)}</button>` : ''}
-    ${opts.map(m => `<div class="row" style="align-items:center;gap:10px;margin-top:10px">${exThumb(m)}<div style="flex:1;min-width:0"><b class="small">${esc(m.name)}</b><div class="small muted">${esc(m.machine)}</div>
-      ${m.note ? `<div class="small warn">⚠️ ${esc(m.note)}</div>` : ''}</div>
-      <div style="display:flex;flex-direction:column;gap:4px;flex:none"><button class="btn small" onclick="setSwap('${slot}','${m.id}',false)">Só hoje</button><button class="btn small primary" onclick="setSwap('${slot}','${m.id}',true)">Sempre</button></div></div>`).join('')}
-  </details>`;
+  const mainAlts = (ALTS[slot] || []).filter(id => MACH[id]);
+  const others = MACHINES.filter(m => m.zone === z && m.id !== slot && !mainAlts.includes(m.id) && !(m.zone === 'abdomen'));
+  const card = id => { const m = MACH[id], on = it.id === id, busy = !on && inSession.has(id);
+    return `<button class="alt ${on ? 'on' : ''}" ${busy ? 'disabled' : ''} onclick="setSwap('${slot}','${id === slot ? '' : id}',false)">${exThumb(m)}<span>${esc(m.name)}</span>${on ? '<i>a usar</i>' : busy ? '<i>já no treino</i>' : ''}</button>`; };
+  const strip = ids => `<div class="alts">${ids.map(card).join('')}</div>`;
+  return `<div class="card"><b>🔄 Não há esta máquina ou está ocupada?</b><div class="small muted">Toca noutra para a usar hoje.</div>
+    ${strip([slot, ...mainAlts])}
+    ${it.swapped ? `<div class="row" style="gap:8px;margin-top:8px">${it.swapDay ? `<button class="btn small primary" style="flex:1" onclick="setSwap('${slot}','${it.id}',true)">Usar sempre esta</button>` : '<span class="small muted" style="flex:1">Trocada para sempre.</span>'}
+      <button class="btn small" style="flex:1" onclick="setSwap('${slot}','',false)">Voltar à do plano</button></div>` : ''}
+    ${others.length ? `<details class="note" style="margin-top:8px"><summary>Mais máquinas da mesma zona</summary>${strip(others.map(m => m.id))}</details>` : ''}
+  </div>`;
 }
 function setSwap(slot, to, always){
   const G = gymState(), d = gymDate;
@@ -1867,7 +1900,7 @@ function setSwap(slot, to, always){
   else day[slot] = to;
   if (!Object.keys(day).length) delete G.swapDay[d];
   save(); renderSession(); renderTreino(); $('#sheet').scrollTop = 0;
-  toast(to ? (always ? 'Trocado sempre ✓' : 'Trocado só hoje ✓') : 'Exercício original ✓');
+  toast(to ? (always ? 'Fica sempre esta máquina ✓' : 'Hoje usas esta máquina ✓') : 'Máquina do plano ✓');
 }
 function gymGo(i){
   const n = curItems().length;
