@@ -154,7 +154,7 @@ nav.tabs button.on{color:var(--brand)}
    Tudo fica no dispositivo (localStorage). O PDF é lido
    localmente com pdf.js; nada é enviado para servidores.
    ========================================================= */
-const APP_VER = 'v13';
+const APP_VER = 'v14';
 const LS_KEY = 'refeicoes.v1';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
@@ -783,9 +783,29 @@ function toggleDone(time){
   sendAck('m' + time, undo);
 }
 // ✓ feito → o servidor deixa de repetir o aviso (key: m08:30 refeição, w09:00 água, r08:00 medicação/lembrete).
+// Envia sempre que houver dispositivo registado (mesmo que a app julgue as notificações desligadas);
+// se falhar (sem rede), fica em fila e é reenviado na próxima abertura/sincronização.
 function sendAck(key, undo){
-  if (!S.push || !S.push.on || !S.push.id) return;
-  fetch(`https://ribeiro-engrave.com/api/refeicoes/device/${S.push.id}/ack`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, undo: !!undo }) }).catch(() => {});
+  if (!S.push || !S.push.id) return;
+  const item = { key, undo: !!undo, date: ymd(new Date()) };
+  return fetch(`https://ribeiro-engrave.com/api/refeicoes/device/${S.push.id}/ack`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, undo: !!undo }) })
+    .then(r => { if (!r.ok) throw new Error(r.status); })
+    .catch(() => { S.ackQueue = [...(S.ackQueue || []).filter(q => q.key !== key), item]; save(); });
+}
+async function flushAcks(){
+  const today = ymd(new Date());
+  const q = (S.ackQueue || []).filter(x => x.date === today); S.ackQueue = []; save();
+  for (const x of q) await sendAck(x.key, x.undo);
+}
+// Aplica (sem toast) os ✓ que o servidor tem para hoje — ex.: marcados ao tocar na notificação.
+function applyServerAcks(date, keys){
+  if (!Array.isArray(keys) || date !== ymd(new Date())) return;
+  let changed = false;
+  for (const key of keys){
+    if (key[0] === 'm'){ const s = new Set(S.done[date] || []); if (!s.has(key.slice(1))){ s.add(key.slice(1)); S.done = { [date]: [...s] }; changed = true; } }
+    else { S.acks = S.acks && S.acks.date === date ? S.acks : { date, keys: [] }; if (!S.acks.keys.includes(key)){ S.acks.keys.push(key); changed = true; } }
+  }
+  if (changed){ save(); renderHoje(); }
 }
 function ackLocal(key){
   if (!key) return;
@@ -1057,12 +1077,22 @@ async function syncPush(sub, throwErr){
   if (!S.push.on || !S.push.id) return;
   const plan = activePlan(); if (!plan) return;
   try {
+    await flushAcks();
     if (!sub){ const reg = await navigator.serviceWorker.ready; sub = await reg.pushManager.getSubscription(); }
+    // Sem subscrição mas com permissão dada (o iOS por vezes devolve null): voltar a subscrever em vez de desligar.
+    if (!sub && 'Notification' in window && Notification.permission === 'granted'){
+      try {
+        const cfg = await (await fetch(PUSH_API + '/config')).json();
+        const reg = await navigator.serviceWorker.ready;
+        if (cfg.enabled) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(cfg.publicKey) });
+      } catch(e){}
+    }
     if (!sub){ S.push.on = false; save(); renderAvisos(); renderHoje(); return; }
-    await pushApi(`/device/${S.push.id}`, { method: 'PUT', body: JSON.stringify({
+    const resp = await pushApi(`/device/${S.push.id}`, { method: 'PUT', body: JSON.stringify({
       subscription: sub.toJSON(), plan: pushPlanPayload(plan), lead: +S.settings.lead || 0,
       atTime: !!S.settings.atTime, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Lisbon' }) });
     S.push.syncedAt = new Date().toISOString(); S.push.err = ''; save();
+    applyServerAcks(resp.date, resp.acked);
   } catch(e){
     S.push.err = e.message; save();
     if (throwErr) throw e;
@@ -1252,7 +1282,13 @@ function renderAll(){ renderHoje(); renderPlano(); renderAvisos(); setSub((locat
 renderAll();
 go(TITLES[(location.hash || '').slice(1)] ? location.hash.slice(1) : 'hoje');
 setInterval(() => { if (!$('#sheet').classList.contains('on')) renderHoje(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) renderHoje(); });
+// Ao voltar à app: atualizar e ir buscar ao servidor os ✓ (ex.: dados a tocar na notificação).
+let _lastVisSync = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  renderHoje();
+  if (Date.now() - _lastVisSync > 20000){ _lastVisSync = Date.now(); syncPush(); }
+});
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => syncPush()).catch(() => {});
 // Pede ao iOS para não apagar os dados da app por falta de espaço.
@@ -1260,11 +1296,11 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 // Vindo de uma notificação tocada: …/#ok=m08:30 (o service worker já avisou o servidor).
 function handleOkHash(){
   const m = location.hash.match(/[#&]ok=([^&]+)/);
-  if (m){ history.replaceState(null, '', location.pathname + '#hoje'); ackLocal(decodeURIComponent(m[1])); }
+  if (m){ history.replaceState(null, '', location.pathname + '#hoje'); ackNow(decodeURIComponent(m[1])); }   // reenvia ao servidor (idempotente)
 }
 handleOkHash();
 window.addEventListener('hashchange', handleOkHash);
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'ack') ackLocal(e.data.key); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'ack') ackNow(e.data.key); });
 // Link de recuperação: …/refeicoes/#r=CODIGO
 (() => {
   const m = location.hash.match(/[#&]r=([A-Za-z0-9-]+)/);
