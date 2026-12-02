@@ -248,7 +248,7 @@ nav.tabs button.on{color:var(--brand)}
    Tudo fica no dispositivo (localStorage). O PDF é lido
    localmente com pdf.js; nada é enviado para servidores.
    ========================================================= */
-const APP_VER = 'v22';
+const APP_VER = 'v23';
 const LS_KEY = 'refeicoes.v1';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
@@ -1529,11 +1529,11 @@ const MACHINES = [
   // Cardio em máquina
   MX('walk', 'cardio', 'Passadeira (caminhar)', 'Treadmill', 'Cardio', 'Walking_Treadmill',
     ['Começa sem inclinação.'], ['Passos naturais, braços a acompanhar, ritmo em que consegues falar.'], 'Respiração normal.', ['Agarrar-te às barras o tempo todo.'], { cardio: true, treadmill: true }),
-  MX('incline_walk', 'cardio', 'Passadeira inclinada (12-3-30)', 'Passadeira com inclinação', 'Cardio', 'Walking_Treadmill',
+  MX('incline_walk', 'cardio', 'Passadeira inclinada', 'Passadeira com inclinação', 'Cardio', 'Walking_Treadmill',
     ['Acerta a inclinação e a velocidade antes de começar; sobe aos poucos nos primeiros minutos.'],
-    ['Caminha direito, passos naturais, braços a acompanhar.', 'Objetivo do treino: 12 % de inclinação, 4,8 km/h, 30 minutos.'],
-    'Deves conseguir dizer frases curtas enquanto caminhas.', ['Agarrar-te às barras (tira quase todo o esforço).', 'Começar logo nos 12 % e 30 min.', 'Inclinar o tronco para a frente.'],
-    { cardio: true, treadmill: true, note: 'Começa mais leve (ex.: 5–8 % e 15–20 min) e sobe aos poucos até 12 % e 30 min. Pára se tiveres tonturas, falta de ar ou dor.' }),
+    ['Caminha direito, passos naturais, braços a acompanhar.', 'Objetivo: 15 minutos a 12 % de inclinação e 4,8 km/h.'],
+    'Deves conseguir dizer frases curtas enquanto caminhas.', ['Agarrar-te às barras (tira quase todo o esforço).', 'Começar logo nos 12 %.', 'Inclinar o tronco para a frente.'],
+    { cardio: true, treadmill: true, note: 'Começa com menos inclinação (ex.: 5–8 %) e sobe aos poucos até 12 %. Pára se tiveres tonturas, falta de ar ou dor.' }),
   MX('bike', 'cardio', 'Bicicleta', 'Bicicleta estática', 'Cardio', 'Bicycling_Stationary',
     ['Selim à altura da anca; com o pé em baixo, o joelho fica ligeiramente dobrado.'], ['Pedala com resistência baixa, ritmo em que consegues falar.'], 'Respiração normal e regular.', ['Resistência alta logo de início.'], { cardio: true }),
   MX('x_recumbent', 'cardio', 'Bicicleta reclinada', 'Recumbent Bike', 'Cardio', 'Recumbent_Bike',
@@ -1568,7 +1568,7 @@ function zoneOf(it){
 
 /* ---------- Plano base: só máquinas, A/B, ênfase em peito e braços ---------- */
 const PLAN_IDS = ['squat', 'leg_extension', 'leg_curl', 'chest_press', 'row', 'biceps', 'triceps', 'lateral_raise'];
-const PLAN_VER = 3;
+const PLAN_VER = 4;
 function machinePlan(prev){
   const strength = () => ({ name: 'Força · corpo inteiro + passadeira inclinada', tag: '', strength: true, bike: true, walk: false, rest: false });
   const cardio = () => ({ name: 'Cardio na máquina', tag: '', strength: false, bike: false, walk: true, rest: false });
@@ -1578,7 +1578,7 @@ function machinePlan(prev){
     week: [strength(), cardio(), strength(), cardio(), strength(), cardio(), { name: 'Descanso', tag: '', strength: false, bike: false, walk: false, rest: true }],
     warmup: '5–10 min leves na passadeira ou bicicleta. Começa com 1–2 séries de 10–12 repetições, carga leve (esforço 3–4 em 10). Descansa 60–120 s entre séries e expira durante o esforço.',
     exercises: PLAN_IDS.map(id => { const m = MACH[id]; return { id, name: m.name, machine: m.machine, alt: '', muscles: m.muscles, session: '', sets: '1–2', reps: '10–12' }; }),
-    cardio: [{ id: 'incline_walk', name: 'Passadeira inclinada (12-3-30)', duration: 'até 30 min no fim do treino', intensity: 'objetivo 12 % · 4,8 km/h' },
+    cardio: [{ id: 'incline_walk', name: 'Passadeira inclinada', duration: '15 min no fim do treino', intensity: 'objetivo 12 % · 4,8 km/h' },
              { id: 'walk', name: 'Passadeira', duration: '20–30 min', intensity: 'ritmo confortável, sem inclinação no início' }],
     abs: { title: 'Abdómen', intro: 'Bloqueado até teres autorização médica específica para esforço abdominal (a autorização para força não chega).',
            exercises: [{ id: 'ab_crunch', name: MACH.ab_crunch.name, machine: MACH.ab_crunch.machine, goal: 'Começar muito leve, só com autorização' }] },
