@@ -118,6 +118,40 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-to
 .exanim img.b{animation:exflip 2.4s steps(1) infinite}
 @keyframes exflip{0%{opacity:0}50%{opacity:1}}
 .exlbl{position:absolute;left:8px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:2px 6px;border-radius:6px}
+/* Treino v20 */
+.exrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.exrow:first-child{border-top:none}
+.exrow.st-ignorado{opacity:.5}
+.exst{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--brand);font-weight:700;flex:none}
+.exrow.st-concluido .exst{background:var(--brand);color:var(--brand-ink)}
+.thumb{width:84px;height:62px;border-radius:10px;object-fit:contain;flex:none;background:#fff;border:1px solid var(--line)}
+.ph{display:grid;place-items:center;font-size:26px;background:var(--soft)!important}
+.pbar{height:6px;border-radius:99px;background:rgba(255,255,255,.25);margin-top:8px;overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--brand-ink);border-radius:99px}
+.btn.big{padding:16px;font-size:17px}
+.btn[disabled]{opacity:.35}
+.dots{display:flex;gap:7px;align-items:center;margin:12px 0 10px;flex-wrap:wrap}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--muted);background:none;padding:0;cursor:pointer}
+.dot.on{outline:2px solid var(--brand);outline-offset:2px}
+.dot.concluido{background:var(--brand);border-color:var(--brand)}
+.dot.ignorado{background:var(--line);border-color:var(--line)}
+.gx{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+.gx.st-concluido{border-color:var(--brand)}
+.gx .exanim{margin:0 0 12px;aspect-ratio:3/2;background:#fff}
+.gx a{color:var(--brand)}
+.gx .exanim img{object-fit:contain}
+.exanim.ph{font-size:56px}
+.gxname{font-size:22px;font-weight:700;line-height:1.2;margin-bottom:2px}
+.target{margin:10px 0 2px;font-weight:600}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 12px}
+.steps.one{grid-template-columns:1fr}
+.stp label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;text-align:center}
+.stpr{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.stpr button{border:none;background:var(--soft);color:var(--brand);font-size:24px;font-weight:700;width:46px;height:52px;cursor:pointer;flex:none}
+.stpr input[type=text]{border:none;text-align:center;font-size:22px!important;font-weight:700;padding:0;min-width:0;background:transparent;border-radius:0;font-variant-numeric:tabular-nums}
+.setc{letter-spacing:2px;font-size:13px}
+.navrow{display:flex;gap:8px;margin:12px 0}
+.navrow .btn{flex:1}
 /* Corpo */
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .stat{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
@@ -208,7 +242,7 @@ nav.tabs button.on{color:var(--brand)}
    Tudo fica no dispositivo (localStorage). O PDF é lido
    localmente com pdf.js; nada é enviado para servidores.
    ========================================================= */
-const APP_VER = 'v19';
+const APP_VER = 'v20';
 const LS_KEY = 'refeicoes.v1';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
@@ -1395,14 +1429,155 @@ function techFor(plan, ex){
   }).map(t => t.text);
 }
 const dowIdx = d => (new Date(d + 'T12:00:00').getDay() + 6) % 7;   // 0 = segunda
+
+/* ---------- Máquinas: biblioteca só de máquinas de ginásio, com foto início/fim ----------
+   img = id na free-exercise-db (fotos carregadas da origem, não copiadas para a app).
+   note = cuidado específico, mostrado no exercício. */
+const MX = (id, zone, name, machine, muscles, img, prep, act, breath, avoid, more) => Object.assign({ id, zone, name, machine, muscles, img, prep, do: act, breath, avoid }, more || {});
+const MACHINES = [
+  MX('leg_extension', 'pernas', 'Extensão de pernas', 'Leg Extension', 'Quadríceps (frente da coxa)', 'Leg_Extensions',
+    ['Encosto ajustado para o joelho ficar alinhado com o eixo da máquina.', 'Rolo à frente do tornozelo, logo acima do pé.'],
+    ['Estica as pernas devagar até quase direitas.', 'Pausa 1 s em cima e desce em 2–3 s.'], 'Expira ao esticar, inspira ao descer.', ['Dar balanço.', 'Deixar o peso cair.']),
+  MX('leg_curl', 'pernas', 'Flexão de pernas', 'Leg Curl sentado', 'Isquiotibiais (trás da coxa)', 'Seated_Leg_Curl',
+    ['Joelho alinhado com o eixo da máquina.', 'Rolo atrás do tornozelo; almofada de cima firme nas coxas.'],
+    ['Puxa os calcanhares para baixo e para trás.', 'Volta devagar sem deixar o peso bater.'], 'Expira ao dobrar, inspira ao voltar.', ['Levantar a anca do banco.', 'Movimentos rápidos.']),
+  MX('chest_press', 'peito', 'Press de peito', 'Chest Press sentado', 'Peito, tríceps', 'Leverage_Chest_Press',
+    ['Banco ajustado para as pegas ficarem à altura do meio do peito.', 'Costas apoiadas, ombros para trás e para baixo.'],
+    ['Empurra até os braços ficarem quase esticados.', 'Volta devagar até sentires o peito alongar.'], 'Expira ao empurrar, inspira ao voltar.', ['Arquear as costas.', 'Bloquear os cotovelos.']),
+  MX('pec_deck', 'peito', 'Aberturas (Pec Deck)', 'Pec Deck / Butterfly', 'Peito', 'Butterfly',
+    ['Banco com as pegas à altura do peito; costas bem apoiadas.'],
+    ['Junta os braços à frente num arco, cotovelos ligeiramente dobrados.', 'Abre devagar até sentires um alongamento leve.'], 'Expira ao juntar, inspira ao abrir.', ['Abrir para trás além da linha dos ombros.', 'Dar impulso.']),
+  MX('incline_press', 'peito', 'Press de peito inclinado', 'Incline Chest Press', 'Peito (parte de cima), ombros, tríceps', 'Leverage_Incline_Chest_Press',
+    ['Pegas à altura da parte de cima do peito.', 'Costas sempre apoiadas.'],
+    ['Empurra para a frente e para cima até quase esticar.', 'Volta devagar.'], 'Expira ao empurrar, inspira ao voltar.', ['Arquear as costas.', 'Ombros a subir para as orelhas.']),
+  MX('row', 'costas', 'Remada sentada', 'Seated Row (máquina)', 'Costas, bíceps', 'Leverage_Iso_Row',
+    ['Banco ajustado para as pegas ficarem à altura do meio do peito.', 'Se tiver apoio de peito, encosta sem pressionar a barriga.'],
+    ['Puxa os cotovelos para trás, junto ao corpo, juntando as omoplatas.', 'Volta devagar até esticar os braços.'], 'Expira ao puxar, inspira ao voltar.', ['Balançar o tronco.', 'Encolher os ombros.']),
+  MX('pulldown', 'costas', 'Puxada à frente', 'Lat Pulldown', 'Costas (dorsais), bíceps', 'Wide-Grip_Lat_Pulldown',
+    ['Coxas presas debaixo das almofadas.', 'Pega um pouco mais larga que os ombros.'],
+    ['Puxa a barra até à parte de cima do peito, cotovelos para baixo.', 'Sobe devagar até esticar os braços.'], 'Expira ao puxar, inspira ao subir.', ['Puxar atrás da cabeça.', 'Balançar o tronco para trás.']),
+  MX('biceps', 'bracos', 'Bíceps na máquina', 'Biceps Curl Machine', 'Bíceps', 'Machine_Bicep_Curl',
+    ['Axilas encostadas ao topo da almofada.', 'Cotovelos alinhados com o eixo da máquina.'],
+    ['Dobra os cotovelos levando as pegas em direção aos ombros.', 'Desce devagar até quase esticar.'], 'Expira ao subir, inspira ao descer.', ['Levantar os cotovelos da almofada.', 'Deixar o peso cair.']),
+  MX('preacher', 'bracos', 'Bíceps no banco Scott', 'Preacher Curl Machine', 'Bíceps', 'Machine_Preacher_Curls',
+    ['Braços bem apoiados na almofada inclinada.'],
+    ['Dobra os cotovelos e sobe as pegas.', 'Desce devagar, sem esticar de repente.'], 'Expira ao subir, inspira ao descer.', ['Esticar de repente em baixo.', 'Levantar os braços da almofada.']),
+  MX('triceps', 'bracos', 'Tríceps na máquina', 'Triceps Extension Machine', 'Tríceps', 'Machine_Triceps_Extension',
+    ['Cotovelos apoiados e alinhados com o eixo da máquina.'],
+    ['Estica os braços sem mexer os cotovelos.', 'Volta devagar.'], 'Expira ao esticar, inspira ao voltar.', ['Cotovelos a abrir.', 'Dar impulso com o tronco.']),
+  // Opções para trocar ou acrescentar
+  MX('x_abductor', 'pernas', 'Abdução de anca', 'Hip Abductor', 'Glúteos (lado da anca)', 'Thigh_Abductor',
+    ['Costas apoiadas; almofadas por fora dos joelhos.'], ['Abre as pernas para os lados e volta devagar.'], 'Expira ao abrir, inspira ao fechar.', ['Dar impulso.', 'Inclinar o tronco para a frente.']),
+  MX('x_adductor', 'pernas', 'Adução de anca', 'Hip Adductor', 'Parte de dentro da coxa', 'Thigh_Adductor',
+    ['Costas apoiadas; almofadas por dentro dos joelhos, abertura confortável.'], ['Junta as pernas devagar e volta controlando.'], 'Expira ao fechar, inspira ao abrir.', ['Abrir demasiado no início.']),
+  MX('x_calf', 'pernas', 'Gémeos sentado', 'Seated Calf Raise', 'Gémeos', 'Seated_Calf_Raise',
+    ['Almofada sobre as coxas, perto dos joelhos; pontas dos pés na plataforma.'], ['Sobe nas pontas dos pés, pausa e desce até sentir alongar.'], 'Expira ao subir.', ['Movimentos curtos e rápidos.']),
+  MX('x_legpress', 'pernas', 'Leg press', 'Leg Press', 'Quadríceps, glúteos', 'Leg_Press',
+    ['Costas e cabeça apoiadas; pés na plataforma à largura dos ombros.'], ['Dobra os joelhos devagar até cerca de 90°.', 'Empurra com os calcanhares até quase esticar.'], 'Inspira ao dobrar, expira ao empurrar.', ['Joelhos perto da barriga.', 'Bloquear os joelhos em cima.'],
+    { note: 'Só se autorizado: não dobres tanto que os joelhos se aproximem da barriga.' }),
+  MX('x_hacksquat', 'pernas', 'Agachamento na máquina (Hack)', 'Hack Squat', 'Quadríceps, glúteos', 'Hack_Squat',
+    ['Costas e ombros encostados às almofadas; pés a meio da plataforma.'], ['Desce devagar só até onde for confortável e sobe empurrando com os calcanhares.'], 'Inspira ao descer, expira ao subir.', ['Forçar a profundidade.', 'Joelhos a fugir para dentro.'],
+    { note: 'Só se autorizado: carga leve e amplitude confortável.' }),
+  MX('x_benchpress', 'peito', 'Press de peito deitado', 'Machine Bench Press', 'Peito, tríceps', 'Machine_Bench_Press',
+    ['Deitado no banco, pegas à altura do meio do peito.'], ['Empurra para cima até quase esticar e desce devagar.'], 'Expira ao empurrar.', ['Arquear as costas.', 'Bloquear os cotovelos.']),
+  MX('x_decline', 'peito', 'Press de peito declinado', 'Decline Chest Press', 'Peito (parte de baixo), tríceps', 'Leverage_Decline_Chest_Press',
+    ['Banco ajustado: pegas à altura da parte de baixo do peito.'], ['Empurra para a frente e ligeiramente para baixo; volta devagar.'], 'Expira ao empurrar.', ['Arquear as costas.']),
+  MX('x_highrow', 'costas', 'Remada alta', 'High Row (máquina)', 'Costas', 'Leverage_High_Row',
+    ['Sentado com as coxas presas; pegas acima da cabeça.'], ['Puxa as pegas para baixo e para trás, cotovelos junto ao corpo; volta devagar.'], 'Expira ao puxar.', ['Balançar o tronco.']),
+  MX('x_closepulldown', 'costas', 'Puxada com pega fechada', 'Lat Pulldown (pega V)', 'Costas, bíceps', 'Close-Grip_Front_Lat_Pulldown',
+    ['Como na puxada à frente, com a pega fechada.'], ['Puxa até ao peito com os cotovelos junto ao corpo; sobe devagar.'], 'Expira ao puxar.', ['Inclinar muito o tronco para trás.']),
+  MX('x_lateral', 'ombros', 'Elevação lateral (máquina)', 'Lateral Raise Machine', 'Ombros', 'Cable_Seated_Lateral_Raise',
+    ['Ombro alinhado com o eixo; almofadas na parte de fora dos braços.'], ['Eleva os braços para os lados até à altura dos ombros; desce devagar.'], 'Expira ao subir.', ['Encolher os ombros.', 'Subir acima dos ombros.'],
+    { imgNote: 'foto do mesmo movimento' }),
+  MX('x_shoulderpress', 'ombros', 'Press de ombros', 'Shoulder Press', 'Ombros, tríceps', 'Leverage_Shoulder_Press',
+    ['Banco ajustado para as pegas ficarem à altura dos ombros; costas apoiadas.'], ['Empurra para cima sem bloquear os cotovelos; desce devagar.'], 'Expira ao empurrar. Nunca prendas a respiração.', ['Arquear a lombar.'],
+    { note: 'Carga leve: empurrar por cima da cabeça aumenta a pressão na barriga.' }),
+  MX('x_reversefly', 'ombros', 'Aberturas invertidas', 'Reverse Pec Deck', 'Ombros (parte de trás), costas', 'Reverse_Machine_Flyes',
+    ['Virado para o encosto; pegas à altura dos ombros.'], ['Abre os braços para trás num arco; volta devagar.'], 'Expira ao abrir.', ['Encolher os ombros.'],
+    { note: 'Se o apoio do peito pressionar a barriga, não faças.' }),
+  MX('x_dip', 'bracos', 'Tríceps sentado (Dip)', 'Seated Dip Machine', 'Tríceps, peito', 'Dip_Machine',
+    ['Sentado, costas apoiadas, pegas ao lado do corpo.'], ['Empurra as pegas para baixo até quase esticar; sobe devagar.'], 'Expira ao empurrar.', ['Encolher os ombros.', 'Inclinar o tronco para a frente.']),
+  // Cardio em máquina
+  MX('walk', 'cardio', 'Passadeira (caminhar)', 'Treadmill', 'Cardio', 'Walking_Treadmill',
+    ['Começa sem inclinação.'], ['Passos naturais, braços a acompanhar, ritmo em que consegues falar.'], 'Respiração normal.', ['Agarrar-te às barras o tempo todo.'], { cardio: true }),
+  MX('bike', 'cardio', 'Bicicleta', 'Bicicleta estática', 'Cardio', 'Bicycling_Stationary',
+    ['Selim à altura da anca; com o pé em baixo, o joelho fica ligeiramente dobrado.'], ['Pedala com resistência baixa, ritmo em que consegues falar.'], 'Respiração normal e regular.', ['Resistência alta logo de início.'], { cardio: true }),
+  MX('x_recumbent', 'cardio', 'Bicicleta reclinada', 'Recumbent Bike', 'Cardio', 'Recumbent_Bike',
+    ['Encosto ajustado para o joelho ficar ligeiramente dobrado com o pé em baixo.'], ['Pedala com resistência baixa.'], 'Respiração normal.', ['Resistência alta logo de início.'], { cardio: true }),
+  MX('x_elliptical', 'cardio', 'Elíptica', 'Elliptical', 'Cardio', 'Elliptical_Trainer',
+    ['Pés bem assentes nos pedais; segura as pegas.'], ['Movimento suave e contínuo, resistência baixa.'], 'Respiração normal.', ['Resistência alta logo de início.'], { cardio: true }),
+  // Abdómen — bloqueado até autorização médica específica
+  MX('ab_crunch', 'abdomen', 'Abdominal na máquina', 'Ab Crunch Machine', 'Abdominais', 'Ab_Crunch_Machine',
+    ['Sentado, costas apoiadas, pegas ou almofadas à altura do peito.'], ['Enrola o tronco para a frente devagar, só um pouco; volta controlando.'], 'Expira ao enrolar. Nunca prendas a respiração.', ['Carga alta.', 'Puxar com os braços.'],
+    { note: 'Esforço abdominal: só com autorização médica específica.' })
+];
+const MACH = Object.fromEntries(MACHINES.map(m => [m.id, m]));
+const machFor = it => it && (MACH[it.id] || (it.name ? MACHINES.find(m => norm(it.name).includes(norm(m.name))) : null)) || null;
+const ZONES = [
+  { id: 'peito', label: 'Peito' }, { id: 'bracos', label: 'Braços' }, { id: 'costas', label: 'Costas' }, { id: 'ombros', label: 'Ombros' },
+  { id: 'pernas', label: 'Pernas' }, { id: 'cardio', label: 'Cardio' }, { id: 'abdomen', label: 'Abdómen' }
+];
+function zoneOf(it){
+  const m = machFor(it); if (m) return m.zone;
+  if (it.kind === 'cardio') return 'cardio';
+  if (it.kind === 'abs') return 'abdomen';
+  const t = norm((it.muscles || '') + ' ' + (it.name || ''));
+  return /peito/.test(t) ? 'peito' : /bicep|tricep|braco/.test(t) ? 'bracos' : /costas|dorsa/.test(t) ? 'costas' : /ombro/.test(t) ? 'ombros' : /quadr|isquio|glut|perna|gemeo/.test(t) ? 'pernas' : '';
+}
+
+/* ---------- Plano base: só máquinas, A/B, ênfase em peito e braços ---------- */
+const PLAN_A = ['leg_extension', 'leg_curl', 'chest_press', 'pec_deck', 'row', 'biceps', 'triceps'];
+const PLAN_B = ['leg_extension', 'leg_curl', 'incline_press', 'pec_deck', 'pulldown', 'preacher', 'triceps'];
+function machinePlan(prev){
+  const ids = [...new Set([...PLAN_A, ...PLAN_B])];
+  const strength = (tag) => ({ name: `Treino ${tag} · peito e braços`, tag, strength: true, bike: true, walk: false, rest: false });
+  const cardio = () => ({ name: 'Cardio na máquina', tag: '', strength: false, bike: false, walk: true, rest: false });
+  const keep = k => prev && Array.isArray(prev[k]) && prev[k].length ? prev[k] : null;
+  return {
+    title: 'Plano só máquinas (A/B)', builtin: 1, order: { A: PLAN_A, B: PLAN_B },
+    week: [strength('A'), cardio(), strength('B'), cardio(), strength('A'), cardio(), { name: 'Descanso', tag: '', strength: false, bike: false, walk: false, rest: true }],
+    warmup: '5–10 min leves na passadeira ou bicicleta. Começa com 1–2 séries de 10–12 repetições, carga leve (esforço 3–4 em 10). Descansa 60–120 s entre séries e expira durante o esforço.',
+    exercises: ids.map(id => { const m = MACH[id]; return { id, name: m.name, machine: m.machine, alt: '', muscles: m.muscles,
+      session: [PLAN_A.includes(id) ? 'A' : '', PLAN_B.includes(id) ? 'B' : ''].filter(Boolean).join('/'), sets: '1–2', reps: '10–12' }; }),
+    cardio: [{ id: 'bike', name: 'Bicicleta no fim (opcional)', duration: '10–15 min, se te sentires bem', intensity: 'resistência baixa' },
+             { id: 'walk', name: 'Passadeira', duration: '20–30 min', intensity: 'ritmo confortável, sem inclinação no início' }],
+    abs: { title: 'Abdómen', intro: 'Bloqueado até teres autorização médica específica para esforço abdominal (a autorização para força não chega).',
+           exercises: [{ id: 'ab_crunch', name: MACH.ab_crunch.name, machine: MACH.ab_crunch.machine, goal: 'Começar muito leve, só com autorização' }] },
+    tech: [],
+    safety: keep('safety') || ['Não prendas a respiração nem treines até à falha.', 'Pára perante dor, tonturas, náuseas ou fraqueza.', 'Os limites definidos pelo teu médico prevalecem.'],
+    progression: keep('progression') || ['Primeiro sobe as repetições, depois as séries, até 2–3 séries de 12.', 'Só depois aumenta a carga, aos poucos e com confirmação.', 'Pelo menos 48 h entre treinos de força.'],
+    context: [], importedAt: new Date().toISOString()
+  };
+}
+const LEGACY_NAMES = { squat: 'Agachamento assistido', lateral_raise: 'Elevação lateral', pallof: 'Pallof press', x_pecdeck: 'Aberturas (Pec Deck)',
+  x_pulldown: 'Puxada à frente', x_preacher: 'Bíceps no banco Scott', x_rope: 'Tríceps na polia com corda', x_cablepress: 'Press de peito na polia', x_treadmill: 'Passadeira' };
+// Troca única para o plano só de máquinas (o plano antigo tinha exercícios sem máquina). Registos mantêm-se.
+function migrateMachines(G){
+  if (G.migMachines) return;
+  const old = G.plan;
+  G.names = Object.assign({}, LEGACY_NAMES, G.names || {});
+  if (old) for (const e of [...(old.exercises || []), ...(old.cardio || []), ...((old.abs || {}).exercises || [])]) if (!MACH[e.id]) G.names[e.id] = e.name;
+  G.plan = machinePlan(old);
+  G.migMachines = 1;
+  save();
+}
+
 function sessionItems(plan, date){
   const w = plan.week[dowIdx(date)], items = [];
   // Sessões A/B: um exercício com "Sessão" só entra nos dias dessa sessão; sem coluna/etiqueta entra em todos.
-  if (w.strength) plan.exercises.filter(e => !w.tag || !e.session || e.session.split(/[^A-Z]+/).includes(w.tag)).forEach(e => items.push({ kind: 'ex', ...e }));
-  const bike = plan.cardio.find(c => c.id === 'bike' || /bicicleta/i.test(c.name)), walk = plan.cardio.find(c => c.id === 'walk' || /caminhada/i.test(c.name));
-  if (w.bike && bike) items.push({ kind: 'cardio', ...bike });
-  if (w.walk && walk) items.push({ kind: 'cardio', ...walk });
-  return items.concat(extraItems(date));
+  const ord = (plan.order && plan.order[w.tag]) || null, rank = e => ord ? ord.indexOf(e.id) : 0;
+  if (w.strength) plan.exercises.filter(e => !w.tag || !e.session || e.session.split(/[^A-Z]+/).includes(w.tag)).sort((a, b) => rank(a) - rank(b)).forEach(e => items.push(swapped({ kind: 'ex', ...e }, date)));
+  const bike = plan.cardio.find(c => c.id === 'bike' || /bicicleta/i.test(c.name)), walk = plan.cardio.find(c => c.id === 'walk' || /caminhada|passadeira/i.test(c.name));
+  if (w.bike && bike) items.push(swapped({ kind: 'cardio', ...bike }, date));
+  if (w.walk && walk) items.push(swapped({ kind: 'cardio', ...walk }, date));
+  const ids = new Set(items.map(i => i.id));
+  return items.concat(extraItems(date).filter(i => !ids.has(i.id)));
+}
+// Máquina trocada (só hoje ou sempre): o registo fica com o id da máquina usada.
+function swapped(it, date){
+  const G = gymState(), to = ((G.swapDay || {})[date] || {})[it.id] || (G.swap || {})[it.id], m = to && MACH[to];
+  if (!m) return it;
+  return { ...it, kind: m.cardio ? 'cardio' : 'ex', id: m.id, slot: it.id, name: m.name, machine: m.machine, muscles: m.muscles, swapped: true, swapDay: !!(((G.swapDay || {})[date] || {})[it.id]) };
 }
 const gymLog = (date, id) => ((gymState().logs[date] || {})[id]) || {};
 function lastLog(id, before){
@@ -1410,325 +1585,158 @@ function lastLog(id, before){
   const days = Object.keys(L).filter(d => d < before && L[d][id] && L[d][id].status !== 'ignorado' && L[d][id].status !== 'bloqueado' && (L[d][id].status === 'concluido' || logSummary(L[d][id]))).sort();
   return days.length ? { date: days[days.length - 1], ...L[days[days.length - 1]][id] } : null;
 }
-const logSummary = l => [l.alt ? 'alternativa' : '', l.kg != null ? fmtNum(l.kg) + ' kg' : '', l.sets != null || l.reps != null ? `${l.sets ?? '?'}×${l.reps ?? '?'}` : '', l.dur != null ? l.dur + ' min' : '', l.rpe != null ? 'RPE ' + l.rpe : ''].filter(Boolean).join(' · ');
+const logSummary = l => [l.alt ? 'alternativa' : '', l.kg != null ? fmtNum(l.kg) + ' kg' : '', l.sets != null || l.reps != null ? `${l.sets ?? '?'}×${l.reps ?? '?'}` : '', l.dur != null ? l.dur + ' min' : '', l.rpe != null ? 'esforço ' + l.rpe : ''].filter(Boolean).join(' · ');
 
-/* ---------- Guias "Como fazer" (genéricos, para máquinas e exercícios comuns) ----------
-   Chave: id do plano ou palavras do nome. prep = preparar, do = executar, breath = respirar, avoid = evitar. */
-const GUIDES = [
-  { keys: ['squat', 'agachamento'], title: 'Agachamento assistido (com apoio)', video: 'agachamento assistido com apoio técnica',
-    prep: ['Pés à largura dos ombros, pontas ligeiramente para fora.', 'Segura um apoio fixo (barra, espaldar ou máquina) à frente, braços quase esticados.'],
-    do: ['Leva a anca para trás e para baixo, como quem se senta numa cadeira.', 'Joelhos seguem a direção dos pés; peito aberto e costas direitas.', 'Desce só até onde for confortável e sobe empurrando o chão com os calcanhares.'],
-    breath: 'Inspira ao descer, expira ao subir. Nunca prendas a respiração.',
-    avoid: ['Joelhos a fugir para dentro.', 'Calcanhares a levantar.', 'Forçar a profundidade.'] },
-  { keys: ['leg press'], title: 'Leg press', video: 'leg press máquina técnica correta',
-    prep: ['Costas e cabeça bem apoiadas no encosto.', 'Pés na plataforma à largura dos ombros, a meio da altura.'],
-    do: ['Solta os travões e dobra os joelhos devagar até cerca de 90°.', 'Empurra com os calcanhares até quase esticar, sem bloquear os joelhos.'],
-    breath: 'Inspira ao dobrar, expira ao empurrar.',
-    avoid: ['Descer tanto que a anca se levanta do banco.', 'Bloquear os joelhos em cima.', 'Joelhos demasiado perto do tronco (comprime a barriga).'] },
-  { keys: ['leg_extension', 'extensao de pernas'], title: 'Extensão de pernas (Leg Extension)', video: 'leg extension máquina técnica',
-    prep: ['Ajusta o encosto para o joelho ficar alinhado com o eixo (ponto de rotação) da máquina.', 'O rolo fica na parte da frente do tornozelo, logo acima do pé.', 'Segura as pegas laterais.'],
-    do: ['Estica as pernas de forma controlada até quase em linha reta.', 'Pausa 1 segundo em cima e desce devagar (2–3 s).'],
-    breath: 'Expira ao esticar, inspira ao descer.',
-    avoid: ['Dar balanço ou levantar a anca do banco.', 'Deixar o peso cair na descida.'] },
-  { keys: ['leg_curl', 'flexao de pernas', 'leg curl'], title: 'Flexão de pernas (Leg Curl)', video: 'seated leg curl máquina técnica',
-    prep: ['Joelho alinhado com o eixo da máquina.', 'Rolo inferior atrás do tornozelo; rolo/almofada superior firme por cima das coxas.'],
-    do: ['Puxa os calcanhares para baixo e para trás, dobrando os joelhos.', 'Volta devagar, sem deixar o peso bater.'],
-    breath: 'Expira ao dobrar, inspira ao voltar.',
-    avoid: ['Levantar a anca ou arquear as costas.', 'Movimentos rápidos.'] },
-  { keys: ['incline_press', 'press de peito inclinado', 'incline chest press'], title: 'Press de peito inclinado (máquina)', video: 'incline chest press machine técnica',
-    prep: ['Banco ajustado para as pegas ficarem à altura da parte de cima do peito.', 'Costas apoiadas, pés no chão, ombros para trás e para baixo.'],
-    do: ['Empurra para a frente e ligeiramente para cima até quase esticar.', 'Volta devagar, sem deixar o peso bater.'],
-    breath: 'Expira ao empurrar, inspira ao voltar.',
-    avoid: ['Arquear as costas.', 'Bloquear os cotovelos.', 'Ombros a subir para as orelhas.'] },
-  { keys: ['pec_deck', 'aberturas na maquina', 'pec deck', 'butterfly'], title: 'Aberturas na máquina (Pec Deck)', video: 'pec deck butterfly máquina técnica',
-    prep: ['Banco com as pegas/almofadas à altura do peito; costas bem apoiadas.'],
-    do: ['Junta os braços à frente num arco, cotovelos ligeiramente dobrados.', 'Volta devagar até sentires um alongamento leve no peito.'],
-    breath: 'Expira ao juntar, inspira ao abrir.',
-    avoid: ['Abrir para trás além da linha dos ombros.', 'Dar impulso.'] },
-  { keys: ['pulldown', 'puxada a frente', 'lat pulldown', 'puxada'], title: 'Puxada à frente (Lat Pulldown)', video: 'lat pulldown técnica correta',
-    prep: ['Coxas presas debaixo das almofadas; pega um pouco mais larga que os ombros.'],
-    do: ['Puxa a barra até à parte de cima do peito, levando os cotovelos para baixo.', 'Sobe devagar até os braços esticarem.'],
-    breath: 'Expira ao puxar, inspira ao subir.',
-    avoid: ['Puxar atrás da cabeça.', 'Balançar o tronco para trás.'] },
-  { keys: ['preacher', 'banco scott', 'preacher curl'], title: 'Bíceps no banco Scott (máquina)', video: 'preacher curl machine técnica',
-    prep: ['Axilas no topo da almofada, braços bem apoiados; cotovelos alinhados com o eixo.'],
-    do: ['Dobra os cotovelos levando as pegas para os ombros.', 'Desce devagar até quase esticar.'],
-    breath: 'Expira ao subir, inspira ao descer.',
-    avoid: ['Esticar de repente em baixo.', 'Levantar os braços da almofada.'] },
-  { keys: ['pallof', 'anti-rotacao'], title: 'Pallof press (anti-rotação na polia)', video: 'pallof press iniciantes',
-    prep: ['De lado para a polia, pega à altura do peito com as duas mãos, pés à largura dos ombros.'],
-    do: ['Empurra as mãos em frente e segura 2 s sem deixar o tronco rodar; volta.'],
-    breath: 'Respira normalmente; nunca prendas a respiração.',
-    avoid: ['Carga que te faça rodar o tronco.'] },
-  { keys: ['chest_press', 'press de peito', 'chest press'], title: 'Press de peito (Chest Press)', video: 'chest press máquina técnica correta',
-    prep: ['Ajusta o banco para as pegas ficarem à altura do meio do peito.', 'Costas apoiadas, pés no chão, ombros para trás e para baixo.'],
-    do: ['Empurra as pegas para a frente até os braços ficarem quase esticados.', 'Volta devagar até sentires um alongamento leve no peito.'],
-    breath: 'Expira ao empurrar, inspira ao voltar.',
-    avoid: ['Arquear as costas ou tirar as costas do encosto.', 'Bloquear os cotovelos.', 'Ombros a subir para as orelhas.'] },
-  { keys: ['row', 'remada'], title: 'Remada sentada (Seated Row)', video: 'seated row máquina técnica correta',
-    prep: ['Ajusta o banco para as pegas ficarem à altura do meio do peito.', 'Se a máquina tiver apoio de peito, encosta sem pressionar a barriga.'],
-    do: ['Puxa os cotovelos para trás, junto ao corpo, juntando as omoplatas.', 'Volta devagar até os braços ficarem esticados.'],
-    breath: 'Expira ao puxar, inspira ao voltar.',
-    avoid: ['Balançar o tronco para trás.', 'Encolher os ombros.', 'Puxar só com os braços (pensa em levar os cotovelos atrás).'] },
-  { keys: ['biceps', 'bicep'], title: 'Flexão de bíceps (máquina ou polia)', video: 'biceps curl machine técnica',
-    prep: ['Na máquina: axilas encostadas ao topo da almofada, cotovelos alinhados com o eixo.', 'Na polia baixa: de pé, perto da polia, cotovelos junto ao corpo.'],
-    do: ['Dobra os cotovelos levando as pegas em direção aos ombros.', 'Desce devagar até quase esticar.'],
-    breath: 'Expira ao subir, inspira ao descer.',
-    avoid: ['Mexer os cotovelos ou dar impulso com o corpo.', 'Deixar o peso cair.'] },
-  { keys: ['triceps', 'tricep'], title: 'Extensão de tríceps (máquina ou polia)', video: 'triceps pushdown polia técnica',
-    prep: ['Na máquina: cotovelos alinhados com o eixo.', 'Na polia (pushdown): de pé, corda ou barra à altura do peito, cotovelos colados ao corpo.'],
-    do: ['Estica os braços até baixo, sem mexer os cotovelos.', 'Volta devagar até os antebraços ficarem perto da horizontal.'],
-    breath: 'Expira ao esticar, inspira ao voltar.',
-    avoid: ['Cotovelos a abrir ou a ir para a frente.', 'Inclinar o tronco sobre a barra.'] },
-  { keys: ['lateral_raise', 'elevacao lateral', 'lateral raise'], title: 'Elevação lateral (máquina ou polia)', video: 'lateral raise machine técnica',
-    prep: ['Na máquina: ombro alinhado com o eixo, almofadas na parte de fora dos braços.', 'Na polia: de lado para a polia, pega na mão de fora.'],
-    do: ['Eleva os braços para os lados até à altura dos ombros.', 'Desce devagar.'],
-    breath: 'Expira ao subir, inspira ao descer.',
-    avoid: ['Encolher os ombros.', 'Subir acima da linha dos ombros.', 'Dar impulso.'] },
-  { keys: ['bike', 'bicicleta'], title: 'Bicicleta estática / reclinada', video: 'como ajustar bicicleta estática',
-    prep: ['Selim à altura da anca (de pé ao lado). Sentado, com o pé em baixo, o joelho fica ligeiramente dobrado.'],
-    do: ['Pedala com resistência baixa, ritmo em que consegues falar.'],
-    breath: 'Respiração normal e regular.',
-    avoid: ['Resistência alta logo de início.', 'Selim demasiado baixo (sobrecarrega os joelhos).'] },
-  { keys: ['walk', 'caminhada', 'passadeira'], title: 'Caminhada', video: 'postura correta caminhada passadeira',
-    prep: ['Calçado confortável; na passadeira, começa sem inclinação.'],
-    do: ['Passos naturais, braços a acompanhar, olhar em frente.', 'Ritmo em que consegues falar.'],
-    breath: 'Respiração normal.',
-    avoid: ['Agarrar-te às barras da passadeira o tempo todo.'] },
-  { keys: ['dead_bug', 'dead bug'], title: 'Dead Bug', video: 'dead bug exercício iniciantes',
-    prep: ['Deitado de costas, braços esticados para o teto, joelhos dobrados a 90° no ar.'],
-    do: ['Estica devagar um braço para trás e a perna oposta para a frente, mantendo a lombar encostada ao chão.', 'Volta e troca de lado.'],
-    breath: 'Expira ao esticar, inspira ao voltar.',
-    avoid: ['Arquear a lombar.', 'Movimentos rápidos.'] },
-  { keys: ['bird_dog', 'bird dog'], title: 'Bird Dog', video: 'bird dog exercício técnica',
-    prep: ['De gatas: mãos debaixo dos ombros, joelhos debaixo da anca.'],
-    do: ['Estica um braço à frente e a perna oposta atrás, até à linha do tronco.', 'Segura 2–3 s, volta e troca.'],
-    breath: 'Expira ao esticar.',
-    avoid: ['Rodar a anca.', 'Arquear as costas.'] },
-  { keys: ['plank', 'prancha'], title: 'Prancha', video: 'prancha abdominal iniciantes joelhos',
-    prep: ['Antebraços no chão, cotovelos debaixo dos ombros. Começa apoiado nos joelhos.'],
-    do: ['Corpo em linha reta da cabeça aos joelhos (ou pés).', 'Segura poucos segundos de cada vez.'],
-    breath: 'Respira normalmente — nunca prendas a respiração.',
-    avoid: ['Anca a cair ou muito levantada.'] },
-  { keys: ['side_plank', 'prancha lateral'], title: 'Prancha lateral', video: 'prancha lateral joelhos iniciantes',
-    prep: ['De lado, antebraço no chão debaixo do ombro, joelhos dobrados.'],
-    do: ['Levanta a anca até o corpo ficar em linha; segura poucos segundos.'],
-    breath: 'Respira normalmente.',
-    avoid: ['Deixar a anca descair.'] },
-  { keys: ['reverse_crunch', 'abdominal invertido'], title: 'Abdominal invertido', video: 'reverse crunch iniciantes técnica',
-    prep: ['Deitado de costas, joelhos dobrados no ar, braços ao lado do corpo.'],
-    do: ['Leva os joelhos ao peito enrolando ligeiramente a bacia; volta devagar.'],
-    breath: 'Expira ao enrolar.',
-    avoid: ['Dar balanço com as pernas.'] }
-];
-function guideFor(id, name){
-  const n = norm(name || ''), i = String(id || '').toLowerCase();
-  return GUIDES.find(g => g.keys.some(k => k === i)) || GUIDES.find(g => g.keys.some(k => n.includes(norm(k))));
+/* ---------- Imagens ---------- */
+const EXIMG = id => [0, 1].map(i => `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/${id}/${i}.jpg`);
+const PH = cls => `<div class="${cls} ph" aria-hidden="true">🏋️</div>`;
+const IMGERR = cls => `this.outerHTML='${PH(cls).replace(/"/g, '&quot;')}'`;
+const exThumb = m => m && m.img ? `<img class="thumb" src="${EXIMG(m.img)[1]}" alt="" loading="lazy" onerror="${IMGERR('thumb')}">` : PH('thumb');
+function bigImg(m){
+  if (!m || !m.img) return PH('exanim');
+  const [a, b] = EXIMG(m.img);
+  return `<div class="exanim" aria-label="Posição inicial e final">
+    <img src="${a}" alt="Posição inicial" onerror="this.closest('.exanim').outerHTML='${PH('exanim').replace(/"/g, '&quot;')}'"><img src="${b}" alt="Posição final" class="b">
+    <span class="exlbl">início ↔ fim${m.imgNote ? ' · ' + esc(m.imgNote) : ''}</span></div>`;
 }
-function guideHTML(g, img){
-  if (!g) return '';
+let prefetchedFor = '';
+function prefetchImgs(items, key){
+  if (prefetchedFor === key) return; prefetchedFor = key;
+  for (const it of items){ const m = machFor(it); if (m && m.img) EXIMG(m.img).forEach(u => { const i = new Image(); i.src = u; }); }
+}
+function guideBlock(m, open){
+  if (!m) return '';
   const li = a => '<ul>' + a.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>';
-  return `<details class="note"><summary>Como fazer</summary><div class="small">${imgsHTML(img || GUIDE_IMG[g.title])}
-    <b>Preparar</b>${li(g.prep)}<b>Executar</b>${li(g.do)}<b>Respirar:</b> ${esc(g.breath)}<br><b>Evitar</b>${li(g.avoid)}
-    <a class="btn small" style="margin-top:6px" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(g.video)}">▶︎ Ver vídeos de exemplo</a>
+  return `<details class="card note" ${open ? 'open' : ''}><summary><b>📖 Como fazer</b></summary><div class="small">
+    <b>Preparar</b>${li(m.prep)}<b>Executar</b>${li(m.do)}<b>Respirar:</b> ${esc(m.breath)}<br><b>Evitar</b>${li(m.avoid)}
+    <a class="btn small" style="margin-top:6px" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(m.machine + ' machine técnica correta')}">▶︎ Ver vídeos</a>
   </div></details>`;
 }
 
-/* ---------- Imagens dos exercícios (free-exercise-db, carregadas da origem; não copiadas para a app) ---------- */
-const EXIMG = id => [0, 1].map(i => `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/${id}/${i}.jpg`);
-const GUIDE_IMG = {   // título do guia → id da imagem
-  'Agachamento assistido (com apoio)': 'Bodyweight_Squat', 'Leg press': 'Leg_Press',
-  'Extensão de pernas (Leg Extension)': 'Leg_Extensions', 'Flexão de pernas (Leg Curl)': 'Seated_Leg_Curl',
-  'Press de peito (Chest Press)': 'Leverage_Chest_Press', 'Press de peito inclinado (máquina)': 'Leverage_Incline_Chest_Press',
-  'Aberturas na máquina (Pec Deck)': 'Butterfly', 'Puxada à frente (Lat Pulldown)': 'Wide-Grip_Lat_Pulldown',
-  'Bíceps no banco Scott (máquina)': 'Machine_Preacher_Curls', 'Pallof press (anti-rotação na polia)': 'Pallof_Press', 'Remada sentada (Seated Row)': 'Seated_Cable_Rows',
-  'Flexão de bíceps (máquina ou polia)': 'Machine_Bicep_Curl', 'Extensão de tríceps (máquina ou polia)': 'Machine_Triceps_Extension',
-  'Elevação lateral (máquina ou polia)': 'Cable_Seated_Lateral_Raise', 'Bicicleta estática / reclinada': 'Recumbent_Bike',
-  'Caminhada': 'Walking_Treadmill', 'Dead Bug': 'Dead_Bug', 'Prancha': 'Plank', 'Prancha lateral': 'Side_Bridge', 'Abdominal invertido': 'Reverse_Crunch'
-};
-function imgsHTML(imgId){
-  if (!imgId) return '';
-  const [a, b] = EXIMG(imgId);
-  return `<div class="exanim" aria-label="Posição inicial e final">
-    <img src="${a}" alt="Posição inicial" loading="lazy" onerror="this.closest('.exanim').remove()"><img src="${b}" alt="Posição final" loading="lazy" class="b">
-    <span class="exlbl">início ↔ fim</span></div>`;
-}
-
-/* ---------- Catálogo extra por zona (só máquinas/polias de iniciação; nada que pressione a barriga) ---------- */
-const ZONES = [
-  { id: 'pernas', label: 'Pernas', re: /quadr|isquio|gl[uú]t|perna|gemeo|panturr|adut|abdut/i },
-  { id: 'peito', label: 'Peito', re: /peito|peitoral/i },
-  { id: 'costas', label: 'Costas', re: /costas|dorsal/i },
-  { id: 'ombros', label: 'Ombros', re: /ombro|delt/i },
-  { id: 'bracos', label: 'Braços', re: /b[ií]ceps|tr[ií]ceps|bra[cç]o/i },
-  { id: 'abdomen', label: 'Abdómen', re: /abdom|tronco/i },
-  { id: 'cardio', label: 'Cardio', re: /cardio/i }
-];
-const CATALOG = [
-  { id: 'x_abductor', zone: 'pernas', name: 'Abdução de anca (máquina)', machine: 'Hip Abductor', muscles: 'Glúteo médio', img: 'Thigh_Abductor',
-    prep: ['Senta-te com as costas apoiadas; almofadas por fora dos joelhos.'], do: ['Abre as pernas para os lados de forma controlada e volta devagar.'],
-    breath: 'Expira ao abrir, inspira ao fechar.', avoid: ['Dar impulso.', 'Inclinar o tronco para a frente.'] },
-  { id: 'x_adductor', zone: 'pernas', name: 'Adução de anca (máquina)', machine: 'Hip Adductor', muscles: 'Adutores (parte interna da coxa)', img: 'Thigh_Adductor',
-    prep: ['Costas apoiadas; almofadas por dentro dos joelhos, abertura confortável.'], do: ['Junta as pernas devagar e volta controlando.'],
-    breath: 'Expira ao fechar, inspira ao abrir.', avoid: ['Abrir demasiado na posição inicial.'] },
-  { id: 'x_calf', zone: 'pernas', name: 'Gémeos sentado (máquina)', machine: 'Seated Calf Raise', muscles: 'Gémeos', img: 'Seated_Calf_Raise',
-    prep: ['Almofada sobre as coxas, perto dos joelhos; pontas dos pés na plataforma.'], do: ['Sobe nas pontas dos pés, pausa, desce até sentir alongar.'],
-    breath: 'Expira ao subir.', avoid: ['Movimentos curtos e rápidos.'] },
-  { id: 'x_legpress', zone: 'pernas', name: 'Leg press', machine: 'Leg Press', muscles: 'Quadríceps, glúteos', img: 'Leg_Press', guide: 'Leg press',
-    note: 'Só se autorizado e sem dobrar tanto que os joelhos se aproximem da barriga.' },
-  { id: 'x_pecdeck', same: 'pec_deck', zone: 'peito', name: 'Aberturas na máquina (Pec Deck)', machine: 'Butterfly / Pec Deck', muscles: 'Peito', img: 'Butterfly',
-    prep: ['Banco com as pegas à altura do peito; costas apoiadas.'], do: ['Junta os braços à frente num arco, cotovelos ligeiramente dobrados; volta devagar.'],
-    breath: 'Expira ao juntar, inspira ao abrir.', avoid: ['Abrir para trás além da linha dos ombros.'] },
-  { id: 'x_cablepress', zone: 'peito', name: 'Press de peito na polia (de pé)', machine: 'Cable Chest Press', muscles: 'Peito, tríceps', img: 'Standing_Cable_Chest_Press',
-    prep: ['De pé, um pé à frente do outro, pegas à altura do peito.'], do: ['Empurra para a frente até quase esticar e volta devagar.'],
-    breath: 'Expira ao empurrar.', avoid: ['Arquear as costas.', 'Carga que te faça perder o equilíbrio.'] },
-  { id: 'x_pulldown', same: 'pulldown', zone: 'costas', name: 'Puxada à frente (Lat Pulldown)', machine: 'Lat Pulldown', muscles: 'Dorsais, bíceps', img: 'Wide-Grip_Lat_Pulldown',
-    prep: ['Coxas presas debaixo das almofadas; pega um pouco mais larga que os ombros.'], do: ['Puxa a barra até à parte de cima do peito, cotovelos para baixo; sobe devagar.'],
-    breath: 'Expira ao puxar.', avoid: ['Puxar atrás da cabeça.', 'Balançar o tronco para trás.'] },
-  { id: 'x_closepulldown', zone: 'costas', name: 'Puxada com pega fechada', machine: 'Lat Pulldown (pega V)', muscles: 'Dorsais, bíceps', img: 'Close-Grip_Front_Lat_Pulldown',
-    prep: ['Como na puxada à frente, com a pega fechada.'], do: ['Puxa até ao peito com os cotovelos junto ao corpo; sobe devagar.'],
-    breath: 'Expira ao puxar.', avoid: ['Inclinar muito o tronco para trás.'] },
-  { id: 'x_reversefly', zone: 'ombros', name: 'Aberturas invertidas (máquina)', machine: 'Reverse Pec Deck', muscles: 'Ombros (parte de trás), costas', img: 'Reverse_Machine_Flyes',
-    prep: ['Virado para o encosto, peito apoiado sem pressionar a barriga; pegas à altura dos ombros.'], do: ['Abre os braços para trás num arco; volta devagar.'],
-    breath: 'Expira ao abrir.', avoid: ['Encolher os ombros.'], note: 'Se o apoio do peito pressionar a barriga, não faças.' },
-  { id: 'x_shoulderpress', zone: 'ombros', name: 'Press de ombros (máquina)', machine: 'Shoulder Press', muscles: 'Ombros, tríceps', img: 'Leverage_Shoulder_Press',
-    prep: ['Banco ajustado para as pegas ficarem à altura dos ombros; costas apoiadas.'], do: ['Empurra para cima sem bloquear os cotovelos; desce devagar.'],
-    breath: 'Expira ao empurrar. Nunca prendas a respiração.', avoid: ['Arquear a lombar.', 'Carga alta (aumenta a pressão na barriga).'] },
-  { id: 'x_preacher', same: 'preacher', zone: 'bracos', name: 'Bíceps no banco Scott (máquina)', machine: 'Preacher Curl Machine', muscles: 'Bíceps', img: 'Machine_Preacher_Curls',
-    prep: ['Axilas no topo da almofada, braços apoiados.'], do: ['Dobra os cotovelos e desce devagar até quase esticar.'],
-    breath: 'Expira ao subir.', avoid: ['Esticar de repente em baixo.'] },
-  { id: 'x_rope', zone: 'bracos', name: 'Tríceps na polia com corda', machine: 'Triceps Pushdown (corda)', muscles: 'Tríceps', img: 'Triceps_Pushdown_-_Rope_Attachment', guide: 'Extensão de tríceps (máquina ou polia)' },
-  { id: 'x_recumbent', zone: 'cardio', name: 'Bicicleta reclinada', machine: 'Recumbent Bike', muscles: 'Cardio', img: 'Recumbent_Bike', guide: 'Bicicleta estática / reclinada', cardio: true },
-  { id: 'x_treadmill', zone: 'cardio', name: 'Passadeira (caminhar)', machine: 'Treadmill', muscles: 'Cardio', img: 'Walking_Treadmill', guide: 'Caminhada', cardio: true }
-];
-// Zona de um exercício do plano (pelo id/nome/músculos)
-function zoneOf(it){
-  if (it.zone) return it.zone;
-  const id = String(it.id || '');
-  if (/bike|walk/.test(id) || it.kind === 'cardio') return 'cardio';
-  if (it.kind === 'abs') return 'abdomen';
-  const z = ZONES.find(z => z.re.test(it.muscles || '') || z.re.test(it.name || ''));
-  return z ? z.id : '';
-}
-const catalogGuide = c => c.prep ? c : (GUIDES.find(g => g.title === c.guide) || null);
-// Itens extra (fora do plano) juntos à sessão de um dia
+/* ---------- Extras e zonas ---------- */
 function extraItems(date){
-  return ((gymState().extra || {})[date] || []).map(id => CATALOG.find(c => c.id === id)).filter(Boolean)
-    .map(c => ({ kind: c.cardio ? 'cardio' : 'ex', id: c.id, name: c.name, machine: c.machine, alt: '', muscles: c.muscles, sets: '1–2', reps: '10–12', duration: '10–20 min', intensity: 'leve', extra: true, note: c.note || '' }));
+  return ((gymState().extra || {})[date] || []).map(id => MACH[id]).filter(Boolean)
+    .map(m => ({ kind: m.cardio ? 'cardio' : 'ex', id: m.id, name: m.name, machine: m.machine, alt: '', muscles: m.muscles, sets: '1–2', reps: '10–12', duration: '10–20 min', intensity: 'leve', extra: true }));
 }
 function addExtra(id){
   const G = gymState(), d = ymd(new Date());
   G.extra = G.extra || {}; const L = (G.extra[d] ||= []);
   if (!L.includes(id)) L.push(id);
-  save(); renderTreino(); renderZone(); toast('Junto à sessão de hoje ✓');
+  save(); renderTreino(); renderZone(); toast('Acrescentado ao treino de hoje ✓');
 }
 function removeExtra(id, d){
   const G = gymState(); d = d || gymDate || ymd(new Date());
   if (G.extra && G.extra[d]) G.extra[d] = G.extra[d].filter(x => x !== id);
-  save(); if ($('#sheet').dataset.mode === 'gym') renderSession(); renderTreino();
+  save(); if ($('#sheet').dataset.mode === 'gym' && $('#edTitle').textContent !== ZONE_TITLE) renderSession(); renderTreino();
 }
 function skipZone(zone){
   const G = gymState(), d = ymd(new Date()), plan = G.plan;
-  const items = sessionItems(plan, d).filter(it => !it.extra && zoneOf(it) === zone);   // só os do plano (os extra foram escolhidos à mão)
-  if (!items.length) return toast('Hoje não há exercícios dessa zona no plano');
-  if (!confirm(`Marcar ${items.length} exercício(s) de ${ZONES.find(z => z.id === zone).label.toLowerCase()} como ignorados hoje?`)) return;
+  const items = sessionItems(plan, d).filter(it => !it.extra && zoneOf(it) === zone);
+  if (!items.length) return toast('Hoje não há exercícios dessa zona');
   const L = (G.logs[d] ||= {});
   for (const it of items){ L[it.id] = Object.assign(L[it.id] || {}, { status: 'ignorado' }); }
-  save(); renderTreino(); renderZone(); toast('Ignorados hoje ✓');
+  save(); renderTreino(); renderZone(); toast(`${items.length} exercício(s) saltados hoje`);
 }
+const ZONE_TITLE = 'Acrescentar exercícios';
 let zoneSel = null;
 function openZones(){
-  zoneSel = zoneSel || 'pernas';
-  $('#edTitle').textContent = 'Escolher zona';
+  zoneSel = zoneSel || 'peito';
+  $('#edTitle').textContent = ZONE_TITLE;
   $('#edSave').textContent = 'Fechar';
+  $('#edCancel').style.visibility = 'hidden';
   $('#sheet').dataset.mode = 'gym';
   $('#sheet').classList.add('on'); $('#sheet').scrollTop = 0; document.body.style.overflow = 'hidden';
   renderZone();
 }
 function renderZone(){
-  if (!$('#sheet').classList.contains('on') || $('#edTitle').textContent !== 'Escolher zona') return;
+  if (!$('#sheet').classList.contains('on') || $('#edTitle').textContent !== ZONE_TITLE) return;
   const G = gymState(), plan = G.plan, d = ymd(new Date()), z = zoneSel;
-  const planItems = [...plan.exercises.map(e => ({ kind: 'ex', ...e })), ...plan.cardio.map(c => ({ kind: 'cardio', ...c })), ...plan.abs.exercises.map(e => ({ kind: 'abs', ...e }))]
-    .filter(it => zoneOf(it) === z);
-  const today = new Set(sessionItems(plan, d).map(it => it.id));
+  const todayItems = sessionItems(plan, d), inToday = new Set(todayItems.map(it => it.id));
+  const mine = todayItems.filter(it => !it.extra && zoneOf(it) === z && gymLog(d, it.id).status !== 'ignorado');
   const locked = z === 'abdomen' && !G.auth.abs.ok;
-  const thumb = id => id ? `<img src="${EXIMG(id)[1]}" alt="" loading="lazy" style="width:72px;height:52px;object-fit:cover;border-radius:8px;flex:none" onerror="this.remove()">` : '';
-  const planImg = it => { const g = guideFor(it.id, it.name); return g ? GUIDE_IMG[g.title] : null; };
   $('#edBody').innerHTML = `
     <div class="chips" style="margin:12px 0">${ZONES.map(x => `<button class="chip ${x.id === z ? 'on' : ''}" onclick="zoneSel='${x.id}';renderZone()">${x.label}</button>`).join('')}</div>
-    ${locked ? `<div class="card"><b>🔒 Abdómen bloqueado</b><p class="small muted">Precisa de autorização médica específica registada no separador Treino.</p></div>` : `
-    ${sessionItems(plan, d).some(it => !it.extra && zoneOf(it) === z) ? `<button class="btn block" onclick="skipZone('${z}')">Hoje não quero treinar ${ZONES.find(x => x.id === z).label.toLowerCase()} — ignorar</button>` : ''}
-    <h2>Do teu plano</h2>
-    ${planItems.length ? planItems.map(it => `<div class="card row" style="align-items:center;padding:10px 12px">${thumb(planImg(it))}
-      <div><b>${esc(it.name)}</b><div class="small muted">${esc(it.muscles || it.machine || it.duration || '')}</div></div>
-      <span class="small muted" style="flex:none">${today.has(it.id) ? 'hoje ✓' : ''}</span></div>`).join('') : '<p class="small muted">Nenhum exercício desta zona no plano.</p>'}
-    <h2>Outras opções (fora do plano)</h2>
-    <p class="small muted">Máquinas de iniciação para variar. Mesmas regras do plano: 1–2 séries, 10–12 repetições, carga ligeira, sem prender a respiração. Confirma com quem te acompanha.</p>
-    ${CATALOG.filter(c => c.zone === z && !(c.same && plan.exercises.some(e => e.id === c.same))).map(c => { const added = (((G.extra || {})[d]) || []).includes(c.id); return `<div class="card" style="padding:10px 12px">
-      <div class="row" style="align-items:center">${thumb(c.img)}<div><b>${esc(c.name)}</b><div class="small muted">${esc(c.muscles)}</div></div>
-      <button class="btn small ${added ? '' : 'primary'}" style="flex:none" onclick="${added ? `removeExtra('${c.id}','${d}');renderZone()` : `addExtra('${c.id}')`}">${added ? 'Tirar' : '+ Hoje'}</button></div>
-      ${c.note ? `<div class="small warn" style="margin-top:6px">${esc(c.note)}</div>` : ''}
-      ${guideHTML(catalogGuide(c), c.img)}</div>`; }).join('') || '<p class="small muted">Sem opções extra para esta zona.</p>'}`}
-    <p class="small muted" style="margin-top:16px">Imagens: free-exercise-db (base pública).</p>
+    ${mine.length ? `<div class="card row" style="align-items:center"><div style="flex:1" class="small">Hoje tens ${mine.length} de ${ZONES.find(x => x.id === z).label.toLowerCase()} no plano.</div>
+      <button class="btn small" style="flex:none" onclick="skipZone('${z}')">Saltar hoje</button></div>` : ''}
+    ${locked ? `<div class="card"><b>🔒 Abdómen bloqueado</b><p class="small muted">Precisa de autorização médica específica (regista-a em Treino → ⚙️ Plano e segurança).</p></div>` :
+    MACHINES.filter(m => m.zone === z).map(m => { const has = inToday.has(m.id), added = (((G.extra || {})[d]) || []).includes(m.id); return `<div class="card" style="padding:10px 12px">
+      <div class="row" style="align-items:center;gap:12px">${exThumb(m)}<div style="flex:1;min-width:0"><b>${esc(m.name)}</b><div class="small muted">${esc(m.machine)} · ${esc(m.muscles)}</div></div>
+      ${has && !added ? '<span class="small muted" style="flex:none">no treino</span>' : `<button class="btn small ${added ? '' : 'primary'}" style="flex:none" onclick="${added ? `removeExtra('${m.id}','${d}');renderZone()` : `addExtra('${m.id}')`}">${added ? 'Tirar' : '+ Hoje'}</button>`}</div>
+      ${m.note ? `<div class="small warn" style="margin-top:6px">⚠️ ${esc(m.note)}</div>` : ''}
+      ${guideBlock(m).replace('class="card note"', 'class="note"')}</div>`; }).join('')}
+    <p class="small muted" style="margin-top:16px">Fotos: free-exercise-db (base pública). Confirma as novidades com quem te acompanha.</p>
     <div style="height:40px"></div>`;
 }
 
+/* ---------- Separador Treino ---------- */
 function renderTreino(){
   const el = $('#v-treino'); if (!el) return;
-  const G = gymState(), plan = G.plan;
-  if (!plan){
-    el.innerHTML = `<div class="card empty"><div class="ico">🏋️</div>
-      <h3 style="margin:8px 0 4px">Ainda sem plano de treino</h3>
-      <p class="muted">Carrega o ficheiro do plano (.md) ou cola o texto. É lido só no teu iPhone.</p>
-      <button class="btn primary block" onclick="pickGym()">Carregar ficheiro</button><div style="height:8px"></div>
-      <button class="btn block" onclick="pasteGym()">Colar texto</button></div>`;
-    return;
-  }
+  const G = gymState(); migrateMachines(G);
+  const plan = G.plan;
   const today = ymd(new Date()), di = dowIdx(today);
   const mon = new Date(new Date(today + 'T12:00:00').getTime() - di * 864e5);
   const weekDates = [...Array(7)].map((_, i) => ymd(new Date(mon.getTime() + i * 864e5)));
   const doneOn = d => Object.values(G.logs[d] || {}).some(l => l.status === 'concluido');
   const w = plan.week[di];
   const items = sessionItems(plan, today);
-  const nDone = items.filter(it => gymLog(today, it.id).status === 'concluido').length;
+  const st = it => gymLog(today, it.id).status;
+  const nDone = items.filter(it => st(it) === 'concluido').length;
+  const started = items.some(it => st(it) || logSummary(gymLog(today, it.id)));
+  prefetchImgs(items, today + items.map(i => i.id).join());
+  const exRow = (it, i) => {
+    const l = gymLog(today, it.id), last = lastLog(it.id, today), s = l.status || '';
+    return `<div class="exrow st-${s}" onclick="openSession('${today}', false, ${i})">
+      ${exThumb(machFor(it))}
+      <div style="flex:1;min-width:0"><b>${esc(it.name)}</b>
+        <div class="small muted">${it.kind === 'cardio' ? esc(it.duration || '') : `${esc(it.sets)} séries × ${esc(it.reps)}`}${it.extra ? ' · extra' : ''}${it.swapped ? ' · trocado' : ''}</div>
+        ${logSummary(l) ? `<div class="small">Hoje: ${esc(logSummary(l))}</div>` : last ? `<div class="small muted">Última: ${esc(logSummary(last) || '✓')}</div>` : ''}
+      </div>
+      <span class="exst">${s === 'concluido' ? '✓' : s === 'ignorado' ? '–' : '›'}</span></div>`;
+  };
+  const histIds = [...new Set([...plan.exercises.map(e => e.id), ...plan.cardio.map(c => c.id), ...Object.keys(G.logs).sort().reverse().flatMap(d => Object.keys(G.logs[d]))])]
+    .filter(id => Object.values(G.logs).some(L => L[id]));
+  const nameOf = id => (MACH[id] || plan.exercises.find(e => e.id === id) || plan.cardio.find(e => e.id === id) || {}).name || (G.names || {})[id] || id;
   el.innerHTML = `
     <div class="card hero">
       <div class="lbl">Hoje · ${GYM_DAY_LABEL[di]}</div>
-      <div style="font-size:24px;font-weight:700;margin:4px 0">${esc(w.name)}</div>
-      ${w.rest && !items.length ? '<div class="count">Dia de descanso.</div>' : `<div class="count">${nDone}/${items.length} feitos</div>
-      <button class="btn block" style="margin-top:12px;background:var(--brand-ink);color:var(--brand)" onclick="openSession('${today}')">Abrir sessão</button>`}
+      <div style="font-size:22px;font-weight:700;margin:4px 0">${esc(w.name)}</div>
+      ${!items.length ? '<div class="count">Dia de descanso 😌</div>' : `<div class="count">${nDone} de ${items.length} feitos</div>
+      <div class="pbar"><i style="width:${Math.round(nDone / items.length * 100)}%"></i></div>
+      <button class="btn block big" style="margin-top:12px;background:var(--brand-ink);color:var(--brand)" onclick="openSession('${today}')">${nDone === items.length ? '✓ Treino feito · rever' : started ? '▶ Continuar treino' : '▶ Começar treino'}</button>`}
     </div>
-    <button class="btn block" onclick="openZones()">🎯 Escolher zona a treinar / variar exercícios</button>
+    ${items.length ? `<h2>Exercícios de hoje</h2><div class="card" style="padding:2px 12px">${items.map(exRow).join('')}</div>` : ''}
+    <button class="btn block" onclick="openZones()">➕ Acrescentar exercícios ou treinar outra zona</button>
     <h2>Esta semana</h2>
     <div class="week">${weekDates.map((d, i) => `<div class="wd ${d === today ? 'today' : ''} ${doneOn(d) ? 'done' : ''}" onclick="openSession('${d}')">
-      <b>${GYM_DAY_LABEL[i]}</b>${plan.week[i].strength ? 'Força' + (plan.week[i].tag ? ' ' + plan.week[i].tag : '') : plan.week[i].walk ? 'Andar' : '—'}${doneOn(d) ? '<br>✓' : ''}</div>`).join('')}</div>
+      <b>${GYM_DAY_LABEL[i]}</b>${plan.week[i].strength ? 'Treino' + (plan.week[i].tag ? ' ' + plan.week[i].tag : '') : plan.week[i].walk ? 'Cardio' : '—'}${doneOn(d) ? '<br>✓' : ''}</div>`).join('')}</div>
     ${G.auth.restrictions ? `<div class="card small"><b>Restrições atuais:</b> ${esc(G.auth.restrictions)}</div>` : ''}
-    ${plan.safety.length ? `<details class="card"><summary><b>⚠️ Segurança e recuperação</b></summary><ul class="small">${plan.safety.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
-    ${plan.progression.length ? `<details class="card"><summary><b>Progressão</b> <span class="small muted">(manual — a app não sugere cargas)</span></summary><ul class="small">${plan.progression.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
-    ${plan.abs.exercises.length ? `<div class="card">
-      <b>${G.auth.abs.ok ? '🔓' : '🔒'} Abdómen — ${G.auth.abs.ok ? 'autorizado' : 'bloqueado'}</b>
-      <p class="small muted">${esc(plan.abs.intro)}</p>
-      ${G.auth.abs.ok ? `<p class="small">Autorização registada${G.auth.abs.date ? ' em ' + fmtDate(G.auth.abs.date) : ''}${G.auth.abs.note ? ': ' + esc(G.auth.abs.note) : ''}.</p>
-        <button class="btn block" onclick="openSession('${today}', true)">Registar abdominais hoje</button><div style="height:6px"></div>
-        <button class="btn small danger" onclick="revokeAbs()">Retirar autorização</button>`
-      : `<ul class="small muted">${plan.abs.exercises.map(e => `<li>${esc(e.name)} — bloqueado</li>`).join('')}</ul>
-        <button class="btn block" onclick="authAbs()">Registar autorização médica específica</button>`}
-    </div>` : ''}
-    <h2>Histórico por exercício</h2>
-    <div class="card" style="padding:4px 16px">${[...plan.exercises, ...plan.cardio, ...(G.auth.abs.ok ? plan.abs.exercises : []), ...CATALOG.filter(c => Object.values(G.logs).some(L => L[c.id]))].map(e => {
-      const rows = Object.keys(G.logs).sort().reverse().filter(d => G.logs[d][e.id] && (G.logs[d][e.id].status || logSummary(G.logs[d][e.id]) || G.logs[d][e.id].notes)).slice(0, 30);
-      return `<details class="note" style="padding:8px 0;border-top:1px solid var(--line)"><summary>${esc(e.name)} <span class="muted small">(${rows.length})</span></summary>
-        ${rows.length ? `<div class="tblwrap"><table class="bhist"><thead><tr><th>Data</th><th>Registo</th><th>Estado</th></tr></thead><tbody>${rows.map(d => { const l = G.logs[d][e.id];
-          return `<tr><td>${fmtDay(d)}</td><td>${esc(logSummary(l) || '—')}${l.notes ? '<br><span class="muted">' + esc(l.notes) + '</span>' : ''}</td><td>${{ concluido: '✓', ignorado: 'ignorado', bloqueado: 'bloqueado' }[l.status] || '<span class="muted">por concluir</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="small muted">Sem registos.</p>'}
-      </details>`; }).join('')}</div>
-    <h2>Plano e autorização</h2>
-    <div class="card stack">
+    <h2>Histórico</h2>
+    <div class="card" style="padding:4px 16px">${histIds.length ? histIds.map(id => {
+      const rows = Object.keys(G.logs).sort().reverse().filter(d => G.logs[d][id] && (G.logs[d][id].status || logSummary(G.logs[d][id]) || G.logs[d][id].notes)).slice(0, 30);
+      return `<details class="note" style="padding:8px 0;border-top:1px solid var(--line)"><summary>${esc(nameOf(id))} <span class="muted small">(${rows.length})</span></summary>
+        <div class="tblwrap"><table class="bhist"><thead><tr><th>Data</th><th>Registo</th><th>Estado</th></tr></thead><tbody>${rows.map(d => { const l = G.logs[d][id];
+          return `<tr><td>${fmtDay(d)}</td><td>${esc(logSummary(l) || '—')}${l.notes ? '<br><span class="muted">' + esc(l.notes) + '</span>' : ''}</td><td>${{ concluido: '✓', ignorado: 'saltado', bloqueado: 'bloqueado' }[l.status] || '<span class="muted">por concluir</span>'}</td></tr>`; }).join('')}</tbody></table></div>
+      </details>`; }).join('') : '<p class="small muted">Ainda sem registos. Começa o primeiro treino!</p>'}</div>
+    <details class="card"><summary><b>⚙️ Plano e segurança</b></summary><div class="stack" style="margin-top:10px">
+      ${plan.safety.length ? `<div><b class="small">⚠️ Segurança</b><ul class="small">${plan.safety.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
+      ${plan.progression.length ? `<div><b class="small">Progressão</b> <span class="small muted">(manual — a app não sugere cargas)</span><ul class="small">${plan.progression.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
       <div><label class="f">Autorização médica e restrições atuais</label>
-        <textarea id="gymRestr" placeholder="Ex.: autorizado para força e agachamentos; sem esforço abdominal">${esc(G.auth.restrictions)}</textarea></div>
-      <button class="btn block" onclick="saveRestr()">Guardar</button>
-      <p class="small muted" style="margin:0">Plano: ${esc(plan.title)} · carregado em ${new Date(plan.importedAt).toLocaleDateString('pt-PT')}</p>
-      <div class="row"><button class="btn" onclick="pickGym()">Atualizar (ficheiro)</button><button class="btn" onclick="pasteGym()">Colar texto</button></div>
-    </div>`;
+        <textarea id="gymRestr" placeholder="Ex.: autorizado para força; sem esforço abdominal">${esc(G.auth.restrictions)}</textarea>
+        <button class="btn block" style="margin-top:6px" onclick="saveRestr()">Guardar</button></div>
+      ${plan.abs.exercises.length ? `<div class="ex"><b>${G.auth.abs.ok ? '🔓' : '🔒'} Abdómen — ${G.auth.abs.ok ? 'autorizado' : 'bloqueado'}</b>
+        <p class="small muted">${esc(plan.abs.intro)}</p>
+        ${G.auth.abs.ok ? `<p class="small">Autorização registada${G.auth.abs.date ? ' em ' + fmtDate(G.auth.abs.date) : ''}${G.auth.abs.note ? ': ' + esc(G.auth.abs.note) : ''}.</p>
+          <button class="btn block" onclick="openSession('${today}', true)">Abdominais hoje</button><div style="height:6px"></div>
+          <button class="btn small danger" onclick="revokeAbs()">Retirar autorização</button>`
+        : `<button class="btn block" onclick="authAbs()">Registar autorização médica específica</button>`}</div>` : ''}
+      <p class="small muted" style="margin:0">Plano: ${esc(plan.title)}${plan.builtin ? '' : ' · carregado em ' + new Date(plan.importedAt).toLocaleDateString('pt-PT')}</p>
+      ${plan.builtin ? '' : `<button class="btn block" onclick="resetMachinePlan()">Voltar ao plano só máquinas</button>`}
+      <div class="row"><button class="btn small" onclick="pickGym()">Carregar plano (.md)</button><button class="btn small" onclick="pasteGym()">Colar texto</button></div>
+    </div></details>`;
+}
+function resetMachinePlan(){
+  if (!confirm('Usar o plano só máquinas? Os registos mantêm-se.')) return;
+  const G = gymState(); G.plan = machinePlan(G.plan); save(); renderTreino(); toast('Plano só máquinas ✓');
 }
 function saveRestr(){ gymState().auth.restrictions = $('#gymRestr').value.trim(); save(); renderTreino(); toast('Guardado'); }
 function authAbs(){
@@ -1760,62 +1768,140 @@ function importGym(text){
     const plan = parseGymPlan(text);
     const G = gymState();
     if (G.plan && !confirm(`Substituir o plano de treino atual? Os registos mantêm-se.`)) return;
-    G.plan = plan; save(); renderTreino(); go('treino');
+    G.plan = plan; G.migMachines = 1; save(); renderTreino(); go('treino');
     toast(`Plano carregado: ${plan.exercises.length} exercícios, ${plan.cardio.length} cardio`, 3500);
   } catch(e){ toast('Não consegui ler o plano: ' + e.message, 4500); }
 }
 
-// Sessão do dia (no painel): registo por exercício, gravado ao escrever.
-let gymDate = null, gymAbs = false, restTimer = null;
-function openSession(date, abs){
+/* ---------- Treino guiado: um exercício de cada vez ---------- */
+let gymDate = null, gymAbs = false, gymIdx = 0, restTimer = null;
+const curItems = () => gymAbs ? gymState().plan.abs.exercises.map(e => ({ kind: 'abs', ...e })) : sessionItems(gymState().plan, gymDate);
+function openSession(date, abs, idx){
   gymDate = date; gymAbs = !!abs;
-  $('#edTitle').textContent = (abs ? 'Abdómen · ' : '') + new Date(date + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'short' });
+  const items = curItems();
+  gymIdx = idx != null ? idx : Math.max(0, items.findIndex(it => !gymLog(date, it.id).status));
+  $('#edTitle').textContent = (abs ? 'Abdómen · ' : '') + new Date(date + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short' });
   $('#edSave').textContent = 'Fechar';
+  $('#edCancel').style.visibility = 'hidden';
   $('#sheet').dataset.mode = 'gym';
   renderSession();
   $('#sheet').classList.add('on'); $('#sheet').scrollTop = 0; document.body.style.overflow = 'hidden';
 }
+const repsTarget = r => { const n = String(r || '').match(/\d+/g); return n ? +n[n.length - 1] : null; };
+const fmtIn = v => v == null || v === '' ? '' : String(v).replace('.', ',');
+function stepper(k, label, val, step){
+  return `<div class="stp"><label>${label}</label><div class="stpr"><button type="button" onclick="stepGym('${k}',${-step})" aria-label="menos">−</button>
+    <input type="text" id="gs_${k}" inputmode="decimal" value="${fmtIn(val)}" placeholder="—" onchange="setGymLog(curId(),'${k}',this.value)">
+    <button type="button" onclick="stepGym('${k}',${step})" aria-label="mais">+</button></div></div>`;
+}
+const curId = () => { const it = curItems()[gymIdx]; return it && it.id; };
+function stepGym(k, delta){
+  const inp = $('#gs_' + k); const v = Math.max(0, Math.round(((numPT(inp.value) || 0) + delta) * 10) / 10);
+  inp.value = fmtIn(v); setGymLog(curId(), k, String(v));
+}
 function renderSession(){
-  const G = gymState(), plan = G.plan, d = gymDate;
-  const items = gymAbs ? plan.abs.exercises.map(e => ({ kind: 'abs', ...e })) : sessionItems(plan, d);
-  const field = (id, k, label, val, mode = 'decimal') => `<div><label>${label}</label><input type="text" inputmode="${mode}" value="${val ?? ''}" onchange="setGymLog('${id}','${k}',this.value)" placeholder="—"></div>`;
-  const card = it => {
-    const l = gymLog(d, it.id), last = lastLog(it.id, d);
-    const locked = it.kind === 'abs' && !G.auth.abs.ok;
-    const st = locked ? 'bloqueado' : (l.status || 'planeado');
-    const tips = it.kind === 'ex' ? techFor(plan, it) : [];
-    return `<div class="ex st-${st}">
-      <h4>${esc(it.name)} ${it.extra ? '<span class="pill">fora do plano</span>' : ''}</h4>
-      ${it.extra && it.note ? `<div class="small warn">${esc(it.note)}</div>` : ''}
-      <div class="meta">${it.kind === 'ex' ? `${esc(it.muscles)} · ${esc(it.sets)} séries × ${esc(it.reps)} reps` : it.kind === 'cardio' ? `${esc(it.duration)} · ${esc(it.intensity)}` : esc(it.goal || '')}</div>
-      ${it.kind !== 'cardio' && (it.machine || it.alt) ? `<div class="seg">
-        <button class="btn small ${!l.alt ? 'primary' : ''}" onclick="setGymLog('${it.id}','alt','')">${esc(it.machine || 'Principal')}</button>
-        ${it.alt ? `<button class="btn small ${l.alt ? 'primary' : ''}" onclick="setGymLog('${it.id}','alt','1')">Alternativa: ${esc(it.alt)}</button>` : ''}</div>` : ''}
-      ${last ? `<div class="small muted" style="margin-top:6px">Última vez (${fmtDay(last.date)}): ${esc(logSummary(last) || '—')}${last.status === 'concluido' ? '' : ' (por concluir)'}</div>` : ''}
-      ${locked ? '<p class="small warn">Bloqueado até registares autorização médica específica.</p>' : `
-      ${it.kind === 'cardio'
-        ? `<div class="grid3">${field(it.id, 'dur', 'Minutos', l.dur, 'numeric')}${field(it.id, 'rpe', 'Esforço 0–10', l.rpe, 'numeric')}<div></div></div>`
-        : `<div class="grid3">${field(it.id, 'kg', 'Carga (kg)', l.kg != null ? String(l.kg).replace('.', ',') : '')}${field(it.id, 'sets', 'Séries', l.sets, 'numeric')}${field(it.id, 'reps', 'Reps', l.reps, 'numeric')}</div>
-           <div class="grid3">${field(it.id, 'rpe', 'Esforço 0–10', l.rpe, 'numeric')}${field(it.id, 'dur', 'Duração (min)', l.dur, 'numeric')}<div></div></div>`}
-      <div style="margin-top:8px"><input type="text" value="${esc(l.notes || '')}" placeholder="Notas" onchange="setGymLog('${it.id}','notes',this.value)"></div>
-      <div class="seg">
-        <button class="btn small ${st === 'concluido' ? 'primary' : ''}" onclick="setGymLog('${it.id}','status','${st === 'concluido' ? '' : 'concluido'}')">✓ Concluído</button>
-        <button class="btn small ${st === 'ignorado' ? 'primary' : ''}" onclick="setGymLog('${it.id}','status','${st === 'ignorado' ? '' : 'ignorado'}')">Ignorar</button>
-      </div>`}
-      ${it.extra ? (c => guideHTML(catalogGuide(c), c.img))(CATALOG.find(c => c.id === it.id)) : guideHTML((l.alt && it.alt && guideFor(null, it.alt)) || guideFor(it.id, it.name))}
-      ${it.extra ? `<button class="btn small" style="margin-top:6px" onclick="removeExtra('${it.id}')">Tirar da sessão</button>` : ''}
-      ${tips.length ? `<details class="note"><summary>Dica do plano</summary><ul>${tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
-    </div>`;
-  };
+  const G = gymState(), plan = G.plan, d = gymDate, items = curItems();
+  if (!items.length){ $('#edBody').innerHTML = '<div class="card empty"><div class="ico">😌</div><p class="muted">Dia de descanso.</p></div>'; return; }
+  gymIdx = Math.max(0, Math.min(gymIdx, items.length - 1));
+  const it = items[gymIdx], l = gymLog(d, it.id), last = lastLog(it.id, d), m = machFor(it);
+  const locked = it.kind === 'abs' && !G.auth.abs.ok;
+  const st = locked ? 'bloqueado' : (l.status || '');
+  const cardio = it.kind === 'cardio', sets = l.sets || 0;
+  const kg = l.kg ?? (last ? last.kg : null);                       // o teu último registo (não é sugestão)
+  const reps = l.reps ?? (last && last.reps != null ? last.reps : repsTarget(it.reps));
+  const isLast = gymIdx === items.length - 1;
   const restLeft = G.restEnd ? Math.max(0, Math.round((G.restEnd - Date.now()) / 1000)) : 0;
+  const w = plan.week[dowIdx(d)];
   $('#edBody').innerHTML = `
-    ${!gymAbs && plan.week[dowIdx(d)].strength && plan.warmup ? `<div class="card small">${esc(plan.warmup)}</div>` : ''}
-    ${plan.safety.length ? `<div class="warnbox">${esc(plan.safety.find(t => /interromp|parar/i.test(t)) || plan.safety[0])} <a href="#" onclick="event.preventDefault();this.nextElementSibling.hidden=!this.nextElementSibling.hidden">Ver tudo</a><ul hidden>${plan.safety.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
-    ${items.length ? items.map(card).join('') : '<div class="card empty"><p class="muted">Dia de descanso.</p></div>'}
-    ${items.some(it => it.kind !== 'cardio') ? `<div class="restbar" id="restbar">${restLeft ? `<span>Descanso: <b id="restLeft">${Math.floor(restLeft / 60)}:${pad(restLeft % 60)}</b></span><button class="btn small" onclick="stopRest()">Parar</button>`
-      : `<span>Descanso entre séries</span><span><button class="btn small" onclick="startRest(60)">60 s</button> <button class="btn small" onclick="startRest(90)">90 s</button> <button class="btn small" onclick="startRest(120)">120 s</button></span>`}</div>` : ''}
+    <div class="dots">${items.map((x, i) => `<button class="dot ${i === gymIdx ? 'on' : ''} ${gymLog(d, x.id).status || ''}" onclick="gymGo(${i})" aria-label="${esc(x.name)}"></button>`).join('')}
+      <span class="small muted" style="margin-left:auto">${gymIdx + 1} de ${items.length}</span></div>
+    ${gymIdx === 0 && !gymAbs && w.strength && plan.warmup && !sets && !st ? `<div class="warnbox" style="margin-bottom:10px">🔥 <b>Aquecimento:</b> ${esc(plan.warmup)}</div>` : ''}
+    <div class="gx st-${st}">
+      ${bigImg(m)}
+      <div class="gxname">${esc(it.name)} ${st === 'concluido' ? '<span class="pill">✓ feito</span>' : st === 'ignorado' ? '<span class="pill">saltado</span>' : ''}</div>
+      <div class="small muted">${esc((m && m.machine) || it.machine || '')}${(m && m.muscles) || it.muscles ? ' · ' + esc((m && m.muscles) || it.muscles) : ''}${it.swapped ? ' · trocado' + (it.swapDay ? ' só hoje' : '') : ''}${it.extra ? ' · extra' : ''}</div>
+      ${m && m.note ? `<div class="small warn" style="margin-top:6px">⚠️ ${esc(m.note)}</div>` : ''}
+      <div class="target">🎯 ${cardio ? `${esc(it.duration || '')}${it.intensity ? ' · ' + esc(it.intensity) : ''}` : `${esc(it.sets || '1–2')} séries × ${esc(it.reps || '10–12')} repetições`}</div>
+      <div class="small muted">${last ? `Última vez (${fmtDay(last.date)}): ${esc(logSummary(last) || '✓')}` : cardio ? '' : 'Primeira vez: escolhe uma carga leve.'}</div>
+      ${locked ? '<p class="small warn">🔒 Bloqueado até registares autorização médica específica.</p>' : cardio ? `
+        <div class="steps one">${stepper('dur', 'Minutos', l.dur ?? '', 5)}</div>
+        <button class="btn primary block big" onclick="gymFinish()">${st === 'concluido' ? '✓ Feito' : '✓ Marcar como feito'}</button>` : `
+        <div class="steps">${stepper('kg', 'Carga (kg)', kg, 2.5)}${stepper('reps', 'Repetições', reps, 1)}</div>
+        <button class="btn primary block big" onclick="gymSet()">✓ Série feita${sets ? ` <span class="setc">${'●'.repeat(Math.min(sets, 6))}</span>` : ''}</button>
+        <div class="small muted" style="text-align:center;margin-top:6px">${sets ? `${sets} série${sets > 1 ? 's' : ''} feita${sets > 1 ? 's' : ''} · <a href="#" onclick="event.preventDefault();gymUndoSet()">desfazer</a>` : 'Toca depois de cada série: o descanso começa sozinho.'}</div>
+        ${sets ? `<div class="chips" style="justify-content:center;margin-top:10px;align-items:center"><span class="small muted">Esforço:</span>${[['Leve', 3], ['Médio', 5], ['Duro', 8]].map(([t, v]) => `<button class="chip ${l.rpe === v ? 'on' : ''}" onclick="setGymLog('${it.id}','rpe','${l.rpe === v ? '' : v}');renderSession()">${t}</button>`).join('')}</div>` : ''}`}
+    </div>
+    <div class="navrow">
+      <button class="btn" style="flex:0 0 56px" ${gymIdx === 0 ? 'disabled' : ''} onclick="gymGo(${gymIdx - 1})" aria-label="Anterior">◀</button>
+      ${locked ? '' : st ? `<button class="btn" onclick="gymMark('')">${st === 'concluido' ? 'Desmarcar' : 'Não saltar'}</button>` : `<button class="btn" onclick="gymMark('ignorado')">Saltar</button>`}
+      ${!locked && !cardio && sets && st !== 'concluido' ? `<button class="btn primary" style="flex:2" onclick="gymFinish()">Terminar ✓</button>`
+        : `<button class="btn ${isLast ? '' : 'primary'}" style="flex:2" onclick="gymGo(${gymIdx + 1})">${isLast ? 'Fim do treino' : 'Seguinte ▶'}</button>`}
+    </div>
+    ${guideBlock(m)}
+    ${!gymAbs && !it.extra ? swapBlock(it, items, d) : it.extra ? `<button class="btn block small" onclick="removeExtra('${it.id}')">Tirar este exercício de hoje</button>` : ''}
+    <details class="card note" ${l.notes ? 'open' : ''}><summary><b>📝 Notas</b></summary><input type="text" style="margin-top:8px" value="${esc(l.notes || '')}" placeholder="Ex.: banco na posição 4" onchange="setGymLog('${it.id}','notes',this.value)"></details>
+    ${!cardio && !locked ? `<div class="restbar" id="restbar">${restLeft ? `<span>⏱️ Descanso <b id="restLeft">${Math.floor(restLeft / 60)}:${pad(restLeft % 60)}</b></span><button class="btn small" onclick="stopRest()">Parar</button>`
+      : `<span>Descanso</span><span>${[60, 90, 120].map(s => `<button class="btn small ${(G.restSec || 90) === s ? 'primary' : ''}" onclick="setRestSec(${s})">${s} s</button>`).join(' ')}</span>`}</div>` : ''}
     <div style="height:40px"></div>`;
   if (restLeft) tickRest();
+}
+function swapBlock(it, items, d){
+  const slot = it.slot || it.id, base = machFor({ id: slot, name: it.name }) || machFor(it), z = base ? base.zone : zoneOf(it);
+  const inSession = new Set(items.map(x => x.id));
+  const opts = MACHINES.filter(m => m.zone === z && m.id !== it.id && !inSession.has(m.id));
+  const orig = (MACH[slot] || gymState().plan.exercises.find(e => e.id === slot) || {}).name || slot;
+  if (!opts.length && !it.swapped) return '';
+  return `<details class="card note"><summary><b>🔄 Máquina ocupada ou não há? Trocar</b></summary>
+    ${it.swapped ? `<button class="btn block small" style="margin-top:8px" onclick="setSwap('${slot}','',false)">Voltar ao original: ${esc(orig)}</button>` : ''}
+    ${opts.map(m => `<div class="row" style="align-items:center;gap:10px;margin-top:10px">${exThumb(m)}<div style="flex:1;min-width:0"><b class="small">${esc(m.name)}</b><div class="small muted">${esc(m.machine)}</div>
+      ${m.note ? `<div class="small warn">⚠️ ${esc(m.note)}</div>` : ''}</div>
+      <div style="display:flex;flex-direction:column;gap:4px;flex:none"><button class="btn small" onclick="setSwap('${slot}','${m.id}',false)">Só hoje</button><button class="btn small primary" onclick="setSwap('${slot}','${m.id}',true)">Sempre</button></div></div>`).join('')}
+  </details>`;
+}
+function setSwap(slot, to, always){
+  const G = gymState(), d = gymDate;
+  G.swap = G.swap || {}; G.swapDay = G.swapDay || {};
+  const day = (G.swapDay[d] ||= {});
+  if (!to){ delete day[slot]; delete G.swap[slot]; }
+  else if (always){ G.swap[slot] = to; delete day[slot]; }
+  else day[slot] = to;
+  if (!Object.keys(day).length) delete G.swapDay[d];
+  save(); renderSession(); renderTreino(); $('#sheet').scrollTop = 0;
+  toast(to ? (always ? 'Trocado sempre ✓' : 'Trocado só hoje ✓') : 'Exercício original ✓');
+}
+function gymGo(i){
+  const n = curItems().length;
+  if (i >= n){
+    const items = curItems(), done = items.filter(x => gymLog(gymDate, x.id).status === 'concluido').length;
+    closeSheet(); renderTreino(); toast(done === n ? 'Treino completo! 💪' : `Treino: ${done} de ${n} feitos`, 3000); return;
+  }
+  gymIdx = Math.max(0, i); renderSession(); $('#sheet').scrollTop = 0;
+}
+function gymSet(){
+  const id = curId(), G = gymState(), d = gymDate;
+  const kg = numPT($('#gs_kg').value), reps = numPT($('#gs_reps').value);
+  const L = (G.logs[d] ||= {}), l = (L[id] ||= {});
+  if (kg != null) l.kg = Math.round(kg * 10) / 10;
+  if (reps != null) l.reps = Math.round(reps);
+  l.sets = (l.sets || 0) + 1;
+  save(); renderTreino(); startRest(G.restSec || 90);
+}
+function gymUndoSet(){
+  const id = curId(), l = gymLog(gymDate, id);
+  setGymLog(id, 'sets', l.sets > 1 ? String(l.sets - 1) : ''); renderSession();
+}
+function gymMark(status){
+  setGymLog(curId(), 'status', status);
+  if (status) gymGo(gymIdx + 1);
+}
+function gymFinish(){
+  const it = curItems()[gymIdx];
+  if (it.kind === 'cardio'){ const v = numPT(($('#gs_dur') || {}).value); if (v != null) setGymLog(it.id, 'dur', String(v)); }
+  stopRest(true);
+  setGymLog(it.id, 'status', 'concluido');
+  const items = curItems(), next = items.findIndex((x, i) => i > gymIdx && !gymLog(gymDate, x.id).status);
+  const any = next >= 0 ? next : items.findIndex(x => !gymLog(gymDate, x.id).status);
+  gymGo(any >= 0 ? any : items.length);
 }
 function setGymLog(id, k, v){
   const G = gymState(), d = gymDate;
@@ -1826,18 +1912,19 @@ function setGymLog(id, k, v){
   if (!Object.keys(l).length) delete L[id];
   if (!Object.keys(L).length) delete G.logs[d];
   save();
-  if (k === 'status' || k === 'alt') renderSession();
+  if (k === 'status') renderSession();
   renderTreino();
 }
 // Temporizador de descanso: guarda a hora de fim (o iOS congela temporizadores em segundo plano).
+function setRestSec(s){ gymState().restSec = s; save(); renderSession(); }
 function startRest(sec){ gymState().restEnd = Date.now() + sec * 1000; save(); renderSession(); }
-function stopRest(){ delete gymState().restEnd; save(); clearTimeout(restTimer); if ($('#sheet').dataset.mode === 'gym') renderSession(); }
+function stopRest(quiet){ delete gymState().restEnd; save(); clearTimeout(restTimer); if (!quiet && $('#sheet').dataset.mode === 'gym' && $('#edTitle').textContent !== ZONE_TITLE) renderSession(); }
 function tickRest(){
   clearTimeout(restTimer);
   const G = gymState(); if (!G.restEnd) return;
   const left = Math.max(0, Math.round((G.restEnd - Date.now()) / 1000));
   const el = $('#restLeft'); if (el) el.textContent = `${Math.floor(left / 60)}:${pad(left % 60)}`;
-  if (left <= 0){ stopRest(); beep(); toast('⏱️ Descanso terminado', 3000); return; }
+  if (left <= 0){ stopRest(); beep(); toast('⏱️ Descanso terminado — próxima série', 3000); return; }
   restTimer = setTimeout(tickRest, 500);
 }
 function beep(){
@@ -2040,7 +2127,7 @@ function saveBodyEntry(){
   save(); closeSheet(); renderCorpo(); toast('Registo guardado ✓');
 }
 function delBodyEntry(id){ if (!confirm('Apagar este registo?')) return; const B = bodyState(); B.entries = B.entries.filter(e => e.id !== id); save(); closeSheet(); renderCorpo(); }
-function closeSheet(){ $('#sheet').classList.remove('on'); delete $('#sheet').dataset.mode; document.body.style.overflow = ''; }
+function closeSheet(){ $('#edCancel').style.visibility = ''; $('#sheet').classList.remove('on'); delete $('#sheet').dataset.mode; document.body.style.overflow = ''; }
 
 // Gráfico de linha (SVG): 1 série, 2px, pontos, grelha discreta, tooltip ao tocar/passar.
 function drawLine(host, series, field){
