@@ -208,7 +208,7 @@ nav.tabs button.on{color:var(--brand)}
    Tudo fica no dispositivo (localStorage). O PDF é lido
    localmente com pdf.js; nada é enviado para servidores.
    ========================================================= */
-const APP_VER = 'v18';
+const APP_VER = 'v19';
 const LS_KEY = 'refeicoes.v1';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
@@ -1361,7 +1361,8 @@ function parseGymPlan(text){
   const week = GYM_DAYS.map(d => {
     const r = cal && cal.t.find(x => norm(col(x, 'dia')).startsWith(d));
     const name = r ? col(r, 'sessao') : 'Descanso', n = norm(name);
-    return { name, strength: /forca/.test(n), bike: /cardio/.test(n) && /forca/.test(n), walk: /caminhada/.test(n) && !/forca/.test(n), rest: !r || /descanso/.test(n) };
+    const tag = (name.match(/for[cç]a\s+([A-Z])\b/i) || [])[1] || '';
+    return { name, tag: tag.toUpperCase(), strength: /forca/.test(n), bike: /cardio/.test(n) && /forca/.test(n), walk: /caminhada/.test(n) && !/forca/.test(n), rest: !r || /descanso/.test(n) };
   });
   const sid = (v, fb) => (v || fb).toLowerCase().replace(/[^a-z0-9_]+/g, '_');
   const tech = (find(/tecnica/) || { bullets: [] }).bullets.map(b => { const m = b.match(/^([^:]+):\s*(.*)$/); return m ? { key: m[1].trim(), text: m[2].trim() } : { key: '', text: b }; });
@@ -1369,7 +1370,7 @@ function parseGymPlan(text){
     title: (secs.find(s => s.level === 1) || {}).title || 'Plano de treino',
     week,
     warmup: str ? str.s.paras.join(' ') : '',
-    exercises: (str ? str.t : []).map((r, i) => ({ id: sid(col(r, 'id'), 'ex' + i), name: col(r, 'exercicio'), machine: col(r, 'principal'), alt: col(r, 'alternativa'), muscles: col(r, 'musculo'), sets: col(r, 'series'), reps: col(r, 'repeticoes') })),
+    exercises: (str ? str.t : []).map((r, i) => ({ id: sid(col(r, 'id'), 'ex' + i), name: col(r, 'exercicio'), machine: col(r, 'principal'), alt: col(r, 'alternativa'), muscles: col(r, 'musculo'), session: col(r, 'sessao').toUpperCase(), sets: col(r, 'series'), reps: col(r, 'repeticoes') })),
     cardio: (car ? car.t : []).map((r, i) => ({ id: sid(col(r, 'id'), 'c' + i), name: col(r, 'atividade'), duration: col(r, 'duracao'), intensity: col(r, 'intensidade') })),
     abs: { intro: abs ? abs.s.paras.join(' ') : '', title: abs ? abs.s.title : '', exercises: (abs ? abs.t : []).map((r, i) => ({ id: sid(col(r, 'id'), 'a' + i), name: col(r, 'exercicio'), machine: col(r, 'equipamento'), goal: col(r, 'objetivo') })) },
     tech,
@@ -1396,7 +1397,8 @@ function techFor(plan, ex){
 const dowIdx = d => (new Date(d + 'T12:00:00').getDay() + 6) % 7;   // 0 = segunda
 function sessionItems(plan, date){
   const w = plan.week[dowIdx(date)], items = [];
-  if (w.strength) plan.exercises.forEach(e => items.push({ kind: 'ex', ...e }));
+  // Sessões A/B: um exercício com "Sessão" só entra nos dias dessa sessão; sem coluna/etiqueta entra em todos.
+  if (w.strength) plan.exercises.filter(e => !w.tag || !e.session || e.session.split(/[^A-Z]+/).includes(w.tag)).forEach(e => items.push({ kind: 'ex', ...e }));
   const bike = plan.cardio.find(c => c.id === 'bike' || /bicicleta/i.test(c.name)), walk = plan.cardio.find(c => c.id === 'walk' || /caminhada/i.test(c.name));
   if (w.bike && bike) items.push({ kind: 'cardio', ...bike });
   if (w.walk && walk) items.push({ kind: 'cardio', ...walk });
@@ -1433,6 +1435,31 @@ const GUIDES = [
     do: ['Puxa os calcanhares para baixo e para trás, dobrando os joelhos.', 'Volta devagar, sem deixar o peso bater.'],
     breath: 'Expira ao dobrar, inspira ao voltar.',
     avoid: ['Levantar a anca ou arquear as costas.', 'Movimentos rápidos.'] },
+  { keys: ['incline_press', 'press de peito inclinado', 'incline chest press'], title: 'Press de peito inclinado (máquina)', video: 'incline chest press machine técnica',
+    prep: ['Banco ajustado para as pegas ficarem à altura da parte de cima do peito.', 'Costas apoiadas, pés no chão, ombros para trás e para baixo.'],
+    do: ['Empurra para a frente e ligeiramente para cima até quase esticar.', 'Volta devagar, sem deixar o peso bater.'],
+    breath: 'Expira ao empurrar, inspira ao voltar.',
+    avoid: ['Arquear as costas.', 'Bloquear os cotovelos.', 'Ombros a subir para as orelhas.'] },
+  { keys: ['pec_deck', 'aberturas na maquina', 'pec deck', 'butterfly'], title: 'Aberturas na máquina (Pec Deck)', video: 'pec deck butterfly máquina técnica',
+    prep: ['Banco com as pegas/almofadas à altura do peito; costas bem apoiadas.'],
+    do: ['Junta os braços à frente num arco, cotovelos ligeiramente dobrados.', 'Volta devagar até sentires um alongamento leve no peito.'],
+    breath: 'Expira ao juntar, inspira ao abrir.',
+    avoid: ['Abrir para trás além da linha dos ombros.', 'Dar impulso.'] },
+  { keys: ['pulldown', 'puxada a frente', 'lat pulldown', 'puxada'], title: 'Puxada à frente (Lat Pulldown)', video: 'lat pulldown técnica correta',
+    prep: ['Coxas presas debaixo das almofadas; pega um pouco mais larga que os ombros.'],
+    do: ['Puxa a barra até à parte de cima do peito, levando os cotovelos para baixo.', 'Sobe devagar até os braços esticarem.'],
+    breath: 'Expira ao puxar, inspira ao subir.',
+    avoid: ['Puxar atrás da cabeça.', 'Balançar o tronco para trás.'] },
+  { keys: ['preacher', 'banco scott', 'preacher curl'], title: 'Bíceps no banco Scott (máquina)', video: 'preacher curl machine técnica',
+    prep: ['Axilas no topo da almofada, braços bem apoiados; cotovelos alinhados com o eixo.'],
+    do: ['Dobra os cotovelos levando as pegas para os ombros.', 'Desce devagar até quase esticar.'],
+    breath: 'Expira ao subir, inspira ao descer.',
+    avoid: ['Esticar de repente em baixo.', 'Levantar os braços da almofada.'] },
+  { keys: ['pallof', 'anti-rotacao'], title: 'Pallof press (anti-rotação na polia)', video: 'pallof press iniciantes',
+    prep: ['De lado para a polia, pega à altura do peito com as duas mãos, pés à largura dos ombros.'],
+    do: ['Empurra as mãos em frente e segura 2 s sem deixar o tronco rodar; volta.'],
+    breath: 'Respira normalmente; nunca prendas a respiração.',
+    avoid: ['Carga que te faça rodar o tronco.'] },
   { keys: ['chest_press', 'press de peito', 'chest press'], title: 'Press de peito (Chest Press)', video: 'chest press máquina técnica correta',
     prep: ['Ajusta o banco para as pegas ficarem à altura do meio do peito.', 'Costas apoiadas, pés no chão, ombros para trás e para baixo.'],
     do: ['Empurra as pegas para a frente até os braços ficarem quase esticados.', 'Volta devagar até sentires um alongamento leve no peito.'],
@@ -1512,7 +1539,9 @@ const EXIMG = id => [0, 1].map(i => `https://raw.githubusercontent.com/yuhonas/f
 const GUIDE_IMG = {   // título do guia → id da imagem
   'Agachamento assistido (com apoio)': 'Bodyweight_Squat', 'Leg press': 'Leg_Press',
   'Extensão de pernas (Leg Extension)': 'Leg_Extensions', 'Flexão de pernas (Leg Curl)': 'Seated_Leg_Curl',
-  'Press de peito (Chest Press)': 'Leverage_Chest_Press', 'Remada sentada (Seated Row)': 'Seated_Cable_Rows',
+  'Press de peito (Chest Press)': 'Leverage_Chest_Press', 'Press de peito inclinado (máquina)': 'Leverage_Incline_Chest_Press',
+  'Aberturas na máquina (Pec Deck)': 'Butterfly', 'Puxada à frente (Lat Pulldown)': 'Wide-Grip_Lat_Pulldown',
+  'Bíceps no banco Scott (máquina)': 'Machine_Preacher_Curls', 'Pallof press (anti-rotação na polia)': 'Pallof_Press', 'Remada sentada (Seated Row)': 'Seated_Cable_Rows',
   'Flexão de bíceps (máquina ou polia)': 'Machine_Bicep_Curl', 'Extensão de tríceps (máquina ou polia)': 'Machine_Triceps_Extension',
   'Elevação lateral (máquina ou polia)': 'Cable_Seated_Lateral_Raise', 'Bicicleta estática / reclinada': 'Recumbent_Bike',
   'Caminhada': 'Walking_Treadmill', 'Dead Bug': 'Dead_Bug', 'Prancha': 'Plank', 'Prancha lateral': 'Side_Bridge', 'Abdominal invertido': 'Reverse_Crunch'
@@ -1547,13 +1576,13 @@ const CATALOG = [
     breath: 'Expira ao subir.', avoid: ['Movimentos curtos e rápidos.'] },
   { id: 'x_legpress', zone: 'pernas', name: 'Leg press', machine: 'Leg Press', muscles: 'Quadríceps, glúteos', img: 'Leg_Press', guide: 'Leg press',
     note: 'Só se autorizado e sem dobrar tanto que os joelhos se aproximem da barriga.' },
-  { id: 'x_pecdeck', zone: 'peito', name: 'Aberturas na máquina (Pec Deck)', machine: 'Butterfly / Pec Deck', muscles: 'Peito', img: 'Butterfly',
+  { id: 'x_pecdeck', same: 'pec_deck', zone: 'peito', name: 'Aberturas na máquina (Pec Deck)', machine: 'Butterfly / Pec Deck', muscles: 'Peito', img: 'Butterfly',
     prep: ['Banco com as pegas à altura do peito; costas apoiadas.'], do: ['Junta os braços à frente num arco, cotovelos ligeiramente dobrados; volta devagar.'],
     breath: 'Expira ao juntar, inspira ao abrir.', avoid: ['Abrir para trás além da linha dos ombros.'] },
   { id: 'x_cablepress', zone: 'peito', name: 'Press de peito na polia (de pé)', machine: 'Cable Chest Press', muscles: 'Peito, tríceps', img: 'Standing_Cable_Chest_Press',
     prep: ['De pé, um pé à frente do outro, pegas à altura do peito.'], do: ['Empurra para a frente até quase esticar e volta devagar.'],
     breath: 'Expira ao empurrar.', avoid: ['Arquear as costas.', 'Carga que te faça perder o equilíbrio.'] },
-  { id: 'x_pulldown', zone: 'costas', name: 'Puxada à frente (Lat Pulldown)', machine: 'Lat Pulldown', muscles: 'Dorsais, bíceps', img: 'Wide-Grip_Lat_Pulldown',
+  { id: 'x_pulldown', same: 'pulldown', zone: 'costas', name: 'Puxada à frente (Lat Pulldown)', machine: 'Lat Pulldown', muscles: 'Dorsais, bíceps', img: 'Wide-Grip_Lat_Pulldown',
     prep: ['Coxas presas debaixo das almofadas; pega um pouco mais larga que os ombros.'], do: ['Puxa a barra até à parte de cima do peito, cotovelos para baixo; sobe devagar.'],
     breath: 'Expira ao puxar.', avoid: ['Puxar atrás da cabeça.', 'Balançar o tronco para trás.'] },
   { id: 'x_closepulldown', zone: 'costas', name: 'Puxada com pega fechada', machine: 'Lat Pulldown (pega V)', muscles: 'Dorsais, bíceps', img: 'Close-Grip_Front_Lat_Pulldown',
@@ -1565,7 +1594,7 @@ const CATALOG = [
   { id: 'x_shoulderpress', zone: 'ombros', name: 'Press de ombros (máquina)', machine: 'Shoulder Press', muscles: 'Ombros, tríceps', img: 'Leverage_Shoulder_Press',
     prep: ['Banco ajustado para as pegas ficarem à altura dos ombros; costas apoiadas.'], do: ['Empurra para cima sem bloquear os cotovelos; desce devagar.'],
     breath: 'Expira ao empurrar. Nunca prendas a respiração.', avoid: ['Arquear a lombar.', 'Carga alta (aumenta a pressão na barriga).'] },
-  { id: 'x_preacher', zone: 'bracos', name: 'Bíceps no banco Scott (máquina)', machine: 'Preacher Curl Machine', muscles: 'Bíceps', img: 'Machine_Preacher_Curls',
+  { id: 'x_preacher', same: 'preacher', zone: 'bracos', name: 'Bíceps no banco Scott (máquina)', machine: 'Preacher Curl Machine', muscles: 'Bíceps', img: 'Machine_Preacher_Curls',
     prep: ['Axilas no topo da almofada, braços apoiados.'], do: ['Dobra os cotovelos e desce devagar até quase esticar.'],
     breath: 'Expira ao subir.', avoid: ['Esticar de repente em baixo.'] },
   { id: 'x_rope', zone: 'bracos', name: 'Tríceps na polia com corda', machine: 'Triceps Pushdown (corda)', muscles: 'Tríceps', img: 'Triceps_Pushdown_-_Rope_Attachment', guide: 'Extensão de tríceps (máquina ou polia)' },
@@ -1635,7 +1664,7 @@ function renderZone(){
       <span class="small muted" style="flex:none">${today.has(it.id) ? 'hoje ✓' : ''}</span></div>`).join('') : '<p class="small muted">Nenhum exercício desta zona no plano.</p>'}
     <h2>Outras opções (fora do plano)</h2>
     <p class="small muted">Máquinas de iniciação para variar. Mesmas regras do plano: 1–2 séries, 10–12 repetições, carga ligeira, sem prender a respiração. Confirma com quem te acompanha.</p>
-    ${CATALOG.filter(c => c.zone === z).map(c => { const added = (((G.extra || {})[d]) || []).includes(c.id); return `<div class="card" style="padding:10px 12px">
+    ${CATALOG.filter(c => c.zone === z && !(c.same && plan.exercises.some(e => e.id === c.same))).map(c => { const added = (((G.extra || {})[d]) || []).includes(c.id); return `<div class="card" style="padding:10px 12px">
       <div class="row" style="align-items:center">${thumb(c.img)}<div><b>${esc(c.name)}</b><div class="small muted">${esc(c.muscles)}</div></div>
       <button class="btn small ${added ? '' : 'primary'}" style="flex:none" onclick="${added ? `removeExtra('${c.id}','${d}');renderZone()` : `addExtra('${c.id}')`}">${added ? 'Tirar' : '+ Hoje'}</button></div>
       ${c.note ? `<div class="small warn" style="margin-top:6px">${esc(c.note)}</div>` : ''}
@@ -1672,7 +1701,7 @@ function renderTreino(){
     <button class="btn block" onclick="openZones()">🎯 Escolher zona a treinar / variar exercícios</button>
     <h2>Esta semana</h2>
     <div class="week">${weekDates.map((d, i) => `<div class="wd ${d === today ? 'today' : ''} ${doneOn(d) ? 'done' : ''}" onclick="openSession('${d}')">
-      <b>${GYM_DAY_LABEL[i]}</b>${plan.week[i].strength ? 'Força' : plan.week[i].walk ? 'Andar' : '—'}${doneOn(d) ? '<br>✓' : ''}</div>`).join('')}</div>
+      <b>${GYM_DAY_LABEL[i]}</b>${plan.week[i].strength ? 'Força' + (plan.week[i].tag ? ' ' + plan.week[i].tag : '') : plan.week[i].walk ? 'Andar' : '—'}${doneOn(d) ? '<br>✓' : ''}</div>`).join('')}</div>
     ${G.auth.restrictions ? `<div class="card small"><b>Restrições atuais:</b> ${esc(G.auth.restrictions)}</div>` : ''}
     ${plan.safety.length ? `<details class="card"><summary><b>⚠️ Segurança e recuperação</b></summary><ul class="small">${plan.safety.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
     ${plan.progression.length ? `<details class="card"><summary><b>Progressão</b> <span class="small muted">(manual — a app não sugere cargas)</span></summary><ul class="small">${plan.progression.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
