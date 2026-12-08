@@ -118,6 +118,20 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-to
 .exanim img.b{animation:exflip 2.4s steps(1) infinite}
 @keyframes exflip{0%{opacity:0}50%{opacity:1}}
 .exlbl{position:absolute;left:8px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:2px 6px;border-radius:6px}
+/* Proteína v24 */
+.pcard .row{align-items:baseline}
+.pcard .big,.big{font-size:20px}
+.pb{position:relative;height:10px;border-radius:99px;background:var(--soft);overflow:hidden;margin:6px 0 4px}
+.pb i{position:absolute;left:0;top:0;bottom:0;background:var(--brand);border-radius:99px}
+.pb i.fc{background:var(--brand);opacity:.28}
+.pslot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0 0;margin-top:10px}
+.pslot>div:first-child{min-width:0;flex:1 1 170px}
+.pbtns{display:flex;gap:4px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.pbtns .btn{padding:6px 10px}
+.protline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:14px;background:var(--soft);border-radius:10px;padding:6px 6px 6px 10px}
+.protline .btn{padding:6px 10px}
+.pentry{display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid var(--line)}
+.pentry input[type=text]{width:58px;flex:none;padding:6px;text-align:right}
 /* Treino v20 */
 .exrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
 .exrow:first-child{border-top:none}
@@ -248,7 +262,7 @@ nav.tabs button.on{color:var(--brand)}
    Tudo fica no dispositivo (localStorage). O PDF é lido
    localmente com pdf.js; nada é enviado para servidores.
    ========================================================= */
-const APP_VER = 'v23';
+const APP_VER = 'v24';
 const LS_KEY = 'refeicoes.v1';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
@@ -759,6 +773,7 @@ function chosenIdx(date, meal, i, n, prefer){
 }
 // Itens da refeição para um dia: os que têm opções ficam com a escolha do dia.
 function mealForDay(meal, date){
+  const pb = protBreakfastItems(meal, date); if (pb) return pb;
   const xs = meal.items.map((it, i) => {
     const o = parseOptions(it); if (!o) return { text: it };
     const k = chosenIdx(date, meal, i, o.options.length, o.prefer);
@@ -786,7 +801,7 @@ function mealForDay(meal, date){
       if (!clash(optText(x.o, k), others)){ x.k = k; x.text = optText(x.o, k); break; }
     }
   }
-  return xs;
+  return protSnackFix(meal, date, xs);
 }
 const hasOptions = m => m.items.some(i => parseOptions(i));
 function dayItemsHTML(m, date){
@@ -797,7 +812,7 @@ function dayItemsHTML(m, date){
         const no = k !== x.k && clash(optText(x.o, k), others);
         return no ? `<button class="btn small" disabled style="text-decoration:line-through" title="Não combina com o resto da refeição">${esc(op)}</button>`
                   : `<button class="btn small ${k === x.k ? 'primary' : ''}" onclick="setChoice('${m.time}',${x.i},${k},'${date}')">${esc(op)}</button>`;
-      }).join('')}</div></details></li>`).join('') + '</ul>';
+      }).join('')}</div></details></li>`).join('') + '</ul>' + (protOn(date) && protSlotOf(m) === 'pa' ? bfChooserHTML(date) : '');
 }
 function setChoice(time, i, k, d){
   d = d || ymd(new Date());
@@ -808,6 +823,312 @@ function setChoice(time, i, k, d){
   toast('Escolhido para hoje ✓');
 }
 const mealLabel = m => m.name ? `<div class="small" style="font-weight:600;margin-bottom:2px">${esc(m.name)}</div>` : '';
+
+/* =========================================================
+   PROTEÍNA E LÍQUIDOS — suplementação diária e opções de pequeno-almoço
+   Cada registo guarda os gramas de proteína e os ml calculados no momento (mudar valores não altera o passado).
+   O total consumido só sobe quando se regista; o que falta registar entra apenas na previsão.
+   ========================================================= */
+const PROT_DEF = { goal: 90, start: '2026-12-09', pancakeDoseG: 25, pancakeDoseP: 7.4, pancakeP100: 30, wheyP100: 86, doseadorG: 12.5,
+  clearDoseG: 25, clearDoseP: 20, milkP100: 3.4, yogP: 5, yogLiqP: 5, breadP100: 8.8, cheeseP100: 12, bottleMl: 1000, bottleClearG: 25,
+  homeMl: 500, mealEst: 12, snackWheyG: 25 };
+const BF_OPTS = [
+  { id: 'p25', name: 'Panqueca com cevada', kind: 'pc', def: { pancake: 25, milk: 150, whey: 10 } },
+  { id: 'p45', name: 'Panqueca maior com cevada', kind: 'pc', def: { pancake: 45, milk: 150, whey: 10 } },
+  { id: 'pyl', name: 'Panqueca com iogurte líquido', kind: 'py', def: { pancake: 25, yogLiq: 5 } },
+  { id: 'tqc', name: 'Torrada com queijo fresco e cevada', kind: 'tc', def: { bread: 50, cheese: 50, milk: 150, whey: 0 } }
+];
+const BF_DEFAULT = 'p25';
+function protState(){
+  S.prot = S.prot || {};
+  S.prot.set = Object.assign({}, PROT_DEF, S.prot.set || {});
+  S.prot.bf = S.prot.bf || {}; S.prot.days = S.prot.days || {};
+  return S.prot;
+}
+const pDayR = d => protState().days[d] || { entries: [] };
+const pDayW = d => { const P = protState(); const x = (P.days[d] ||= { entries: [] }); x.entries ||= []; return x; };
+const g1 = n => fmtNum(Math.round((n || 0) * 1000) / 1000, 1);
+const litros = ml => fmtNum((ml || 0) / 1000, 2) + ' L';
+const protOn = d => d >= protState().set.start;
+const pancakeP = (g, s) => Math.abs(g - s.pancakeDoseG) < 1e-9 ? s.pancakeDoseP : g * s.pancakeP100 / 100;
+const bottleP = s => s.bottleClearG * s.clearDoseP / s.clearDoseG;
+const snackP = s => s.yogP + s.snackWheyG * s.wheyP100 / 100;
+const bfChoice = d => pDayR(d).bf || BF_DEFAULT;
+function bfParts(optId){
+  const P = protState(), s = P.set, o = BF_OPTS.find(x => x.id === optId) || BF_OPTS[0], a = Object.assign({}, o.def, P.bf[o.id] || {});
+  const food = o.kind === 'tc'
+    ? { label: `Torrada (${fmtNum(a.bread)} g de pão) com ${fmtNum(a.cheese)} g de queijo fresco magro`, short: 'Torrada com queijo fresco', prot: a.bread * s.breadP100 / 100 + a.cheese * s.cheeseP100 / 100 }
+    : { label: `Panqueca: ${fmtNum(a.pancake)} g de preparado Prozis Instant Pancake Classic com ${fmtNum(Math.round(a.pancake * 2))} ml de água`, short: `Panqueca (${fmtNum(a.pancake)} g)`, prot: pancakeP(a.pancake, s) };
+  const drink = o.kind === 'py'
+    ? { label: '1 iogurte líquido magro', short: 'Iogurte líquido', prot: a.yogLiq, ml: 0 }
+    : { label: `Cevada com ${fmtNum(a.milk)} ml de leite magro${a.whey ? ` e ${fmtNum(a.whey)} g de whey neutra` : ''}`, short: 'Cevada' + (a.whey ? ' com whey' : ''), prot: a.milk * s.milkP100 / 100 + a.whey * s.wheyP100 / 100, ml: a.milk };
+  return { o, a, food, drink, total: food.prot + drink.prot };
+}
+const drinkGap = () => Math.max(20, +S.settings.water.after || 30);
+// Refeições do plano a que a proteína se liga (por conteúdo e hora; não pelo nome, que pode repetir-se).
+function protSlots(plan){
+  const ms = plan ? plan.meals.filter(m => m.enabled !== false) : [];
+  const meat = ms.filter(m => m.items.some(i => /carne|peixe/i.test(i)));
+  const pa = ms.find(m => /pequeno/.test(norm(m.name))) || ms[0] || null;
+  const almoco = meat[0] || null, jantar = meat.length > 1 ? meat[meat.length - 1] : null;
+  const lanche = ms.find(m => almoco && toMin(m.time) > toMin(almoco.time) && (!jantar || toMin(m.time) < toMin(jantar.time)) && m.items.some(i => /iogurte/i.test(i))) || null;
+  return { pa, almoco, lanche, jantar };
+}
+function protSlotOf(meal){
+  const sl = protSlots(activePlan());
+  return Object.keys(sl).find(k => sl[k] === meal) || null;
+}
+const SNACK_TEXT = s => `1 iogurte magro com ${fmtNum(s.snackWheyG / s.doseadorG)} doseadores (${fmtNum(s.snackWheyG)} g) de whey neutra`;
+// Itens do pequeno-almoço quando se escolhe uma das opções novas (null = plano da nutricionista).
+function protBreakfastItems(meal, date){
+  if (!protOn(date) || protSlotOf(meal) !== 'pa' || bfChoice(date) === 'pdf') return null;
+  const b = bfParts(bfChoice(date));
+  return [{ text: b.food.label }, { text: `${b.drink.label} — beber à parte, ${drinkGap()} min depois de comer`, drink: true }];
+}
+function protSnackFix(meal, date, xs){
+  if (!protOn(date) || protSlotOf(meal) !== 'lanche') return xs;
+  const s = protState().set;
+  return xs.map(x => /iogurte|pudim/i.test(x.text) ? { text: SNACK_TEXT(s) } : x);
+}
+function setBf(d, id){
+  pDayW(d).bf = id; save(); renderHoje(); syncPush();
+  if ($('#sheet').dataset.mode === 'prot') renderProtSheet();
+}
+function bfChooserHTML(date){
+  const cur = bfChoice(date);
+  return `<details class="note"><summary>Trocar pequeno-almoço (${BF_OPTS.length + 1} opções)</summary><div class="opts">
+    ${BF_OPTS.map(o => `<button class="btn small ${cur === o.id ? 'primary' : ''}" onclick="setBf('${date}','${o.id}')">${esc(o.name)} · ${g1(bfParts(o.id).total)} g</button>`).join('')}
+    <button class="btn small ${cur === 'pdf' ? 'primary' : ''}" onclick="setBf('${date}','pdf')">Plano da nutricionista</button></div></details>`;
+}
+
+/* ---------- Contas do dia ---------- */
+function protCalc(d){
+  const P = protState(), s = P.set, day = pDayR(d), E = day.entries || [];
+  const sum = f => E.filter(f).reduce((a, e) => a + (+e.prot || 0), 0);
+  const ml = f => E.filter(f).reduce((a, e) => a + (+e.ml || 0), 0);
+  const has = f => E.some(f);
+  const sl = protSlots(activePlan()), prev = {};
+  const bf = bfChoice(d);
+  if (sl.pa){
+    if (bf === 'pdf') prev.pa = sum(e => e.slot === 'pa');
+    else { const b = bfParts(bf), fd = e => e.slot === 'pa' && e.comp === 'food', dr = e => e.slot === 'pa' && e.comp === 'drink';
+      prev.pa = (has(fd) ? sum(fd) : b.food.prot) + (has(dr) ? sum(dr) : b.drink.prot) + sum(e => e.slot === 'pa' && !e.comp); }
+  }
+  prev.garrafa = Math.max(sum(e => e.slot === 'garrafa'), bottleP(s));
+  for (const k of ['almoco', 'jantar']) if (sl[k] || has(e => e.slot === k)) prev[k] = has(e => e.slot === k) ? sum(e => e.slot === k) : ((day.est || {})[k] ?? s.mealEst);
+  if (sl.lanche || has(e => e.slot === 'lanche')) prev.lanche = has(e => e.slot === 'lanche') ? sum(e => e.slot === 'lanche') : snackP(s);
+  prev.casa = sum(e => e.slot === 'casa');
+  prev.outro = sum(e => e.slot === 'outro');
+  const eaten = sum(() => true);
+  const bottles = ml(e => e.slot === 'garrafa' || e.slot === 'casa');
+  return { eaten, forecast: Object.values(prev).reduce((a, b) => a + b, 0), prev, bottles, bottlesGoal: s.bottleMl + s.homeMl,
+    drinks: bottles + ml(e => e.slot !== 'garrafa' && e.slot !== 'casa'), bottleMl: ml(e => e.slot === 'garrafa'),
+    slotSum: k => sum(e => e.slot === k), has: k => has(e => e.slot === k), compSum: (k, c) => sum(e => e.slot === k && e.comp === c), compHas: (k, c) => has(e => e.slot === k && e.comp === c), n: E.length };
+}
+
+/* ---------- Registar ---------- */
+function protLog(d, e, quiet){
+  const day = pDayW(d);
+  day.entries.push(Object.assign({ id: uid(), t: new Date().toTimeString().slice(0, 5) }, e));
+  save(); renderHoje(); renderPlano();
+  if ($('#sheet').dataset.mode === 'prot') renderProtSheet();
+  if (!quiet) toast(`Registado: ${g1(e.prot)} g de proteína${e.ml ? ' · ' + fmtNum(e.ml) + ' ml' : ''}`);
+}
+const FRAC = [[1, 'Tudo'], [0.75, '¾'], [0.5, '½'], [0.25, '¼']];
+const fracTxt = f => f === 1 ? '' : ` (${(FRAC.find(x => x[0] === f) || [0, Math.round(f * 100) + '%'])[1]})`;
+function logBottle(d, ml){
+  const s = protState().set, c = protCalc(d);
+  if (ml === 'resto') ml = s.bottleMl - c.bottleMl;
+  if (ml <= 0) return toast('A garrafa já está toda registada');
+  protLog(d, { slot: 'garrafa', label: `Garrafa de Clear Whey (${fmtNum(ml)} ml)`, prot: bottleP(s) * ml / s.bottleMl, ml });
+}
+function logHome(d, g){
+  const s = protState().set;
+  protLog(d, { slot: 'casa', label: g ? `Água ao chegar a casa com ${fmtNum(g)} g de Clear Whey` : 'Água ao chegar a casa', prot: g * s.clearDoseP / s.clearDoseG, ml: s.homeMl });
+}
+function logSnack(d, f){
+  const s = protState().set;
+  protLog(d, { slot: 'lanche', label: `Iogurte magro com ${fmtNum(s.snackWheyG)} g de whey neutra${fracTxt(f)}`, prot: snackP(s) * f });
+}
+function logBf(d, comp, f){
+  const b = bfParts(bfChoice(d)), x = b[comp];
+  protLog(d, { slot: 'pa', comp, label: x.short + fracTxt(f), prot: x.prot * f, ml: comp === 'drink' ? Math.round((x.ml || 0) * f) : 0 });
+}
+function delProt(d, id){
+  const day = pDayW(d); day.entries = day.entries.filter(e => e.id !== id);
+  if (!day.entries.length && !day.bf && !day.est) delete protState().days[d];
+  save(); renderHoje(); renderPlano(); if ($('#sheet').dataset.mode === 'prot') renderProtSheet();
+}
+function editProt(d, id, k, v){
+  const e = pDayW(d).entries.find(x => x.id === id); if (!e) return;
+  const n = numPT(v); if (n == null || n < 0) return toast('Valor inválido');
+  e[k] = n; save(); renderHoje(); renderPlano(); if ($('#sheet').dataset.mode === 'prot') renderProtSheet();
+}
+function entriesHTML(d){
+  const E = pDayR(d).entries || [];
+  if (!E.length) return '<p class="small muted">Ainda sem registos.</p>';
+  return E.map(e => `<div class="pentry"><div style="flex:1;min-width:0"><div class="small"><b>${esc(e.t || '')}</b> ${esc(e.label)}</div></div>
+    <input type="text" inputmode="decimal" value="${g1(e.prot)}" onchange="editProt('${d}','${e.id}','prot',this.value)" aria-label="Proteína (g)"><span class="small muted">g</span>
+    ${e.ml != null && (e.ml || e.slot === 'garrafa' || e.slot === 'casa' || e.comp === 'drink') ? `<input type="text" inputmode="numeric" value="${fmtNum(e.ml)}" onchange="editProt('${d}','${e.id}','ml',this.value)" aria-label="ml"><span class="small muted">ml</span>` : ''}
+    <button class="x" onclick="delProt('${d}','${e.id}')" aria-label="Apagar">×</button></div>`).join('');
+}
+
+/* ---------- Cartão no Hoje ---------- */
+function protCardHTML(){
+  const P = protState(), s = P.set, d = ymd(new Date());
+  if (!protOn(d)) return `<div class="card row" style="align-items:center"><div style="flex:1"><b>🥛 Plano de proteína</b><div class="small muted">Começa a ${fmtDate(s.start)} · meta ${fmtNum(s.goal)} g/dia</div></div>
+    <button class="btn small" style="flex:none" onclick="protStartToday()">Começar hoje</button></div>`;
+  const c = protCalc(d), pct = x => Math.max(0, Math.min(100, x)), left = s.goal - Math.round(c.eaten * 10) / 10;
+  const homeDone = c.has('casa');
+  return `<div class="card pcard">
+    <div class="row"><b>🥛 Proteína</b><span><b class="big">${g1(c.eaten)}</b> / ${fmtNum(s.goal)} g</span></div>
+    <div class="pb"><i class="fc" style="width:${pct(c.forecast / s.goal * 100)}%"></i><i style="width:${pct(c.eaten / s.goal * 100)}%"></i></div>
+    <div class="small muted">${left > 0 ? `Faltam ${g1(left)} g` : `Meta cumprida (+${g1(-left)} g)`} · previsão do dia ${g1(c.forecast)} g</div>
+    <div class="row" style="margin-top:12px"><b>💧 Garrafas</b><span><b>${litros(c.bottles)}</b> / ${litros(c.bottlesGoal)}</span></div>
+    <div class="pb"><i style="width:${pct(c.bottles / c.bottlesGoal * 100)}%"></i></div>
+    ${c.drinks > c.bottles ? `<div class="small muted">Total de bebidas: ${litros(c.drinks)}</div>` : ''}
+    <div class="pslot"><div><b>Garrafa 1 L com Clear Whey</b><div class="small muted">${fmtNum(c.bottleMl)} de ${fmtNum(s.bottleMl)} ml · ${g1(c.slotSum('garrafa'))} de ${g1(bottleP(s))} g</div></div>
+      <div class="pbtns">${c.bottleMl >= s.bottleMl ? '<span class="pill">✓ toda</span>' : `<button class="btn small" onclick="logBottle('${d}',250)">+250</button><button class="btn small" onclick="logBottle('${d}',500)">+500</button><button class="btn small primary" onclick="logBottle('${d}','resto')">Resto</button>`}</div></div>
+    <div class="pslot"><div><b>Ao chegar a casa · ${fmtNum(s.homeMl)} ml de água</b><div class="small muted">${homeDone ? 'Registado' : 'Clear Whey opcional, conforme o jantar'}</div></div>
+      <div class="pbtns">${homeDone ? '<span class="pill">✓</span>' : `<button class="btn small primary" onclick="logHome('${d}',0)">Água</button><button class="btn small" onclick="logHome('${d}',${s.clearDoseG / 2})">+½ scoop</button><button class="btn small" onclick="logHome('${d}',${s.clearDoseG})">+1 scoop</button>`}</div></div>
+    <details class="note" style="margin-top:10px"><summary>Registos de hoje (${c.n})</summary>${entriesHTML(d)}</details>
+    <div class="row" style="gap:6px;margin-top:10px"><button class="btn small" style="flex:1" onclick="openProtSheet('outro')">+ Outro</button><button class="btn small" style="flex:1" onclick="openProtSheet('hist')">Histórico</button><button class="btn small" style="flex:1" onclick="openProtSheet('set')">⚙️ Valores</button></div>
+  </div>`;
+}
+function protStartToday(){ protState().set.start = ymd(new Date()); save(); renderHoje(); renderPlano(); syncPush(); toast('Plano de proteína ativo a partir de hoje'); }
+// Linha de proteína dentro de cada refeição ligada (Hoje).
+function protMealLine(m, d){
+  if (!protOn(d)) return '';
+  const k = protSlotOf(m); if (!k) return '';
+  const s = protState().set, c = protCalc(d), got = c.slotSum(k), reg = c.has(k);
+  const head = `🥛 ${reg ? `<b>${g1(got)} g</b> registados` : `${g1(c.prev[k] || 0)} g previstos`}`;
+  if (k === 'lanche') return `<div class="protline"><span>${head}</span>${reg ? '' : `<span class="pbtns">${[[1, 'Tudo'], [0.5, '½']].map(([f, t]) => `<button class="btn small" onclick="logSnack('${d}',${f})">${t}</button>`).join('')}<button class="btn small" onclick="openProtSheet('lanche')">…</button></span>`}</div>`;
+  return `<div class="protline"><span>${head}</span><button class="btn small ${reg ? '' : 'primary'}" onclick="openProtSheet('${k}')">${reg ? 'Ver' : 'Registar'}</button></div>`;
+}
+
+/* ---------- Painel (pequeno-almoço, refeição, outro, histórico, valores) ---------- */
+let protMode = null, protDate = null;
+function openProtSheet(mode, d){
+  protMode = mode; protDate = d || ymd(new Date());
+  $('#edTitle').textContent = { pa: 'Pequeno-almoço', almoco: 'Almoço', jantar: 'Jantar', lanche: 'Lanche', outro: 'Outro registo', hist: 'Histórico de proteína', set: 'Valores e metas' }[mode] || 'Proteína';
+  $('#edSave').textContent = 'Fechar';
+  $('#edCancel').style.visibility = 'hidden';
+  $('#sheet').dataset.mode = 'prot';
+  renderProtSheet();
+  $('#sheet').classList.add('on'); $('#sheet').scrollTop = 0; document.body.style.overflow = 'hidden';
+}
+function bfIng(k, v){
+  const P = protState(), id = bfChoice(protDate); const n = numPT(v); if (n == null || n < 0) return;
+  (P.bf[id] ||= {})[k] = n; save(); renderHoje(); renderProtSheet(); syncPush();
+}
+function protStep(k, label, val, step, fn){
+  return `<div class="stp"><label>${label}</label><div class="stpr"><button type="button" onclick="${fn}('${k}', String(Math.max(0, (numPT(document.getElementById('ps_${k}').value) || 0) + (${-step}))))">−</button>
+    <input type="text" id="ps_${k}" inputmode="decimal" value="${fmtNum(val)}" onchange="${fn}('${k}',this.value)">
+    <button type="button" onclick="${fn}('${k}', String((numPT(document.getElementById('ps_${k}').value) || 0) + ${step}))">+</button></div></div>`;
+}
+function setEst(k, v){ const n = numPT(v); if (n == null) return; (pDayW(protDate).est ||= {})[k] = n; save(); renderHoje(); renderProtSheet(); }
+let mealCalc = { g: '', per: '', state: 'cru' };
+function logMealProt(k){
+  const direct = numPT(($('#pm_g') || {}).value), w = numPT(($('#pm_w') || {}).value), per = numPT(($('#pm_per') || {}).value);
+  const label = (($('#pm_l') || {}).value || '').trim();
+  let prot = direct, desc = '';
+  if (w != null && per != null){ prot = w * per / 100; desc = ` · ${fmtNum(w)} g ${$('#pm_st').value} × ${fmtNum(per)} g/100 g`; }
+  const ml = numPT(($('#pm_ml') || {}).value);
+  if (prot == null && ml == null) return toast('Escreve os gramas de proteína (ou o peso e a proteína por 100 g)');
+  protLog(protDate, { slot: k, label: (label || { almoco: 'Almoço', jantar: 'Jantar', outro: 'Outro' }[k]) + desc, prot: prot || 0, ml: ml || 0 });
+  if (k === 'outro') closeSheet();
+}
+function setProt(k, v){
+  const P = protState(); if (k === 'start'){ if (/^\d{4}-\d{2}-\d{2}$/.test(v)) P.set.start = v; }
+  else { const n = numPT(v); if (n == null || n < 0) return toast('Valor inválido'); P.set[k] = n; }
+  save(); renderHoje(); renderPlano(); syncPush();
+}
+function renderProtSheet(){
+  const P = protState(), s = P.set, d = protDate, c = protCalc(d), mode = protMode;
+  let h = '';
+  if (mode === 'pa'){
+    const cur = bfChoice(d);
+    h += `<div class="chips" style="margin:12px 0;flex-wrap:wrap">${BF_OPTS.map(o => `<button class="chip ${cur === o.id ? 'on' : ''}" onclick="setBf('${d}','${o.id}')">${esc(o.name)}</button>`).join('')}
+      <button class="chip ${cur === 'pdf' ? 'on' : ''}" onclick="setBf('${d}','pdf')">Plano da nutricionista</button></div>`;
+    if (cur === 'pdf'){
+      h += `<div class="card small">Hoje segues o pequeno-almoço do plano da nutricionista. Regista a proteína em "Outro" (escolhe Pequeno-almoço).</div>
+        <div class="card"><b>Registar</b>${mealFormHTML('pa')}</div>`;
+    } else {
+      const b = bfParts(cur), a = b.a;
+      h += `<div class="card"><div class="row"><b>Previsão</b><b class="big">${g1(b.total)} g</b></div>
+        <div class="steps">${b.o.kind === 'tc' ? protStep('bread', 'Pão (g)', a.bread, 5, 'bfIng') + protStep('cheese', 'Queijo fresco (g)', a.cheese, 5, 'bfIng')
+          : protStep('pancake', 'Preparado panqueca (g)', a.pancake, 5, 'bfIng') + `<div class="stp"><label>Água da massa</label><div class="stpr" style="justify-content:center;height:52px"><b>${fmtNum(Math.round(a.pancake * 2))} ml</b></div></div>`}
+        ${b.o.kind === 'py' ? protStep('yogLiq', 'Proteína do iogurte (g)', a.yogLiq, 0.5, 'bfIng') : protStep('milk', 'Leite magro (ml)', a.milk, 10, 'bfIng') + protStep('whey', 'Whey neutra (g)', a.whey, 5, 'bfIng')}</div>
+        <p class="small muted" style="margin:0">A água da massa não conta como bebida.</p></div>
+        ${['food', 'drink'].map(comp => { const x = b[comp], done = c.compHas('pa', comp);
+          return `<div class="card"><div class="row"><b>${comp === 'food' ? '🍽️ Comer' : `🥛 Beber à parte · ${drinkGap()} min depois de comer`}</b><span>${g1(x.prot)} g</span></div>
+            <div class="small" style="margin:4px 0 8px">${esc(x.label)}</div>
+            ${done ? `<div class="small">✓ Registado: ${g1(c.compSum('pa', comp))} g</div>` : ''}
+            <div class="seg">${FRAC.map(([f, t]) => `<button class="btn small ${f === 1 && !done ? 'primary' : ''}" onclick="logBf('${d}','${comp}',${f})">${t}</button>`).join('')}</div></div>`; }).join('')}`;
+    }
+  } else if (mode === 'almoco' || mode === 'jantar'){
+    const reg = c.has(mode);
+    h += `<div class="card"><div class="row"><b>${reg ? 'Registado' : 'Estimativa para hoje'}</b><b class="big">${g1(reg ? c.slotSum(mode) : c.prev[mode])} g</b></div>
+      ${reg ? '' : `<div class="steps one">${protStep(mode, 'Estimativa (g de proteína) — só entra na previsão', (pDayR(d).est || {})[mode] ?? s.mealEst, 1, 'setEst')}</div>`}</div>
+      <div class="card"><b>Registar o que comeste</b>${mealFormHTML(mode)}</div>`;
+  } else if (mode === 'lanche'){
+    h += `<div class="card"><div class="row"><b>${esc(SNACK_TEXT(s))}</b><span>${g1(snackP(s))} g</span></div>
+      <p class="small muted">Se comeres só parte do iogurte já misturado, conta essa parte da proteína toda.</p>
+      <div class="seg">${FRAC.map(([f, t]) => `<button class="btn small ${f === 1 ? 'primary' : ''}" onclick="logSnack('${d}',${f})">${t}</button>`).join('')}</div></div>`;
+  } else if (mode === 'outro'){
+    h += `<div class="card"><b>Outra comida ou bebida</b>${mealFormHTML('outro')}</div>`;
+  } else if (mode === 'hist'){
+    const days = Object.keys(P.days).filter(x => (P.days[x].entries || []).length).sort().reverse();
+    const last7 = days.slice(0, 7).map(x => protCalc(x));
+    const avg = last7.length ? last7.reduce((a, x) => a + x.eaten, 0) / last7.length : 0;
+    const all = []; for (let i = 0; i < 14; i++){ const x = ymd(new Date(Date.now() - i * 864e5)); if (x >= s.start) all.push(x); }
+    h += `<div class="card"><div class="row"><b>Média (últimos ${last7.length || 0} dias com registos)</b><b class="big">${g1(avg)} g</b></div><div class="small muted">Meta ${fmtNum(s.goal)} g</div></div>
+      <div class="card" style="padding:4px 16px">${[...new Set([...all, ...days])].sort().reverse().map(x => { const k = protCalc(x), has = (pDayR(x).entries || []).length;
+        return `<details class="note" style="padding:8px 0;border-top:1px solid var(--line)"><summary>${fmtDay(x)} — ${has ? `<b>${g1(k.eaten)} g</b> · ${litros(k.bottles)}` : '<span class="muted">sem registos</span>'}</summary>
+          ${entriesHTML(x)}<button class="btn small" style="margin-top:6px" onclick="openProtSheet('outro','${x}')">+ Registo neste dia</button></details>`; }).join('')}</div>`;
+  } else if (mode === 'set'){
+    const f = (k, label, unit) => `<div><label class="f">${label}</label><div class="row" style="gap:6px"><input type="text" inputmode="decimal" value="${fmtNum(s[k], 2)}" onchange="setProt('${k}',this.value)"><span class="small muted" style="flex:none;min-width:56px">${unit}</span></div></div>`;
+    h += `<p class="small muted">As alterações valem para os registos novos; os já feitos mantêm as contas.</p>
+      <div class="card stack"><b>Metas</b>${f('goal', 'Proteína por dia', 'g')}
+        <div><label class="f">Início do plano</label><input type="date" value="${s.start}" onchange="setProt('start',this.value)"></div>
+        ${f('bottleMl', 'Garrafa durante o dia', 'ml')}${f('bottleClearG', 'Clear Whey na garrafa', 'g de pó')}${f('homeMl', 'Água ao chegar a casa', 'ml')}${f('mealEst', 'Estimativa almoço/jantar', 'g')}${f('snackWheyG', 'Whey neutra no lanche', 'g de pó')}</div>
+      <div class="card stack"><b>Rótulos</b>
+        ${f('pancakeDoseP', `Panqueca: proteína na dose de ${fmtNum(s.pancakeDoseG)} g`, 'g')}${f('pancakeP100', 'Panqueca (outras quantidades)', 'g/100 g')}
+        ${f('wheyP100', 'Whey neutra', 'g/100 g')}${f('doseadorG', 'Doseador da whey neutra', 'g de pó')}
+        ${f('clearDoseP', `Clear Whey: proteína por dose de ${fmtNum(s.clearDoseG)} g`, 'g')}${f('milkP100', 'Leite magro', 'g/100 ml')}
+        ${f('yogP', 'Iogurte magro (unidade)', 'g')}${f('breadP100', 'Pão', 'g/100 g')}${f('cheeseP100', 'Queijo fresco magro', 'g/100 g')}</div>`;
+  }
+  if (['pa', 'almoco', 'jantar', 'lanche'].includes(mode)){
+    const E = (pDayR(d).entries || []).filter(e => e.slot === mode);
+    if (E.length) h += `<h2>Registos</h2><div class="card">${E.map(e => `<div class="pentry"><div style="flex:1" class="small"><b>${esc(e.t)}</b> ${esc(e.label)}</div><b class="small">${g1(e.prot)} g</b><button class="x" onclick="delProt('${d}','${e.id}')">×</button></div>`).join('')}</div>`;
+  }
+  $('#edBody').innerHTML = h + '<div style="height:40px"></div>';
+}
+function mealFormHTML(k){
+  return `<div class="stack" style="margin-top:8px">
+    ${k === 'outro' || k === 'pa' ? `<div><label class="f">O quê</label><input type="text" id="pm_l" placeholder="${k === 'pa' ? 'Pequeno-almoço' : 'Ex.: iogurte proteico, leite'}"></div>` : `<input type="hidden" id="pm_l" value="">`}
+    <div><label class="f">Proteína (g)</label><input type="text" id="pm_g" inputmode="decimal" placeholder="Ex.: 12"></div>
+    <details class="note"><summary>Ou calcular pelo peso</summary><div class="stack" style="margin-top:8px">
+      <div class="row" style="gap:6px"><input type="text" id="pm_w" inputmode="decimal" placeholder="Peso (g)"><select id="pm_st" style="flex:none;width:auto"><option value="cru">cru</option><option value="cozinhado">cozinhado</option></select></div>
+      <input type="text" id="pm_per" inputmode="decimal" placeholder="Proteína por 100 g (do rótulo, cru ou cozinhado)"></div></details>
+    ${k === 'outro' || k === 'pa' ? `<div><label class="f">Bebida (ml) — opcional</label><input type="text" id="pm_ml" inputmode="numeric" placeholder="0"></div>` : ''}
+    ${k === 'outro' ? `<div><label class="f">Refeição</label><select id="pm_slot"><option value="outro">Outro</option><option value="pa">Pequeno-almoço</option><option value="almoco">Almoço</option><option value="lanche">Lanche</option><option value="jantar">Jantar</option></select></div>` : ''}
+    <button class="btn primary block" onclick="logMealProt(${k === 'outro' ? "$('#pm_slot').value" : `'${k}'`})">Registar</button></div>`;
+}
+// Resumo no separador Plano
+function protPlanCardHTML(){
+  const s = protState().set, d = ymd(new Date()), b = bfParts(BF_DEFAULT);
+  return `<h2>Proteína e suplementação</h2><div class="card">
+    <div class="small muted">Desde ${fmtDate(s.start)} · meta ${fmtNum(s.goal)} g de proteína por dia · ${litros(s.bottleMl + s.homeMl)} das garrafas</div>
+    <div class="meal"><div class="t">P.-alm.</div><div class="body"><b>${esc(BF_OPTS[0].name)}</b> (habitual) · ${g1(b.total)} g<div class="small muted">Outras: ${BF_OPTS.slice(1).map(o => `${esc(o.name)} ${g1(bfParts(o.id).total)} g`).join(' · ')}</div></div></div>
+    <div class="meal"><div class="t">Dia</div><div class="body">Garrafa de ${fmtNum(s.bottleMl)} ml de água com ${fmtNum(s.bottleClearG / s.clearDoseG)} scoop de Clear Whey (${fmtNum(s.bottleClearG)} g) · ${g1(bottleP(s))} g</div></div>
+    <div class="meal"><div class="t">Almoço</div><div class="body">Proteína do prato (estimativa ${fmtNum(s.mealEst)} g)</div></div>
+    <div class="meal"><div class="t">Lanche</div><div class="body">${esc(SNACK_TEXT(s))} · ${g1(snackP(s))} g</div></div>
+    <div class="meal"><div class="t">Casa</div><div class="body">${fmtNum(s.homeMl)} ml de água (Clear Whey opcional: ½ scoop ${g1(s.clearDoseP / 2)} g, 1 scoop ${g1(s.clearDoseP)} g)</div></div>
+    <div class="meal"><div class="t">Jantar</div><div class="body">Proteína do prato (estimativa ${fmtNum(s.mealEst)} g)</div></div>
+    <p class="small muted" style="margin:8px 0 0">As bebidas (cevada, iogurte líquido) tomam-se à parte, ${drinkGap()} min depois de comer. Se a bebida proteica causar azia, pressão ou saciedade, bebe só água.</p>
+  </div>`;
+}
 
 function renderHoje(){
   const el = $('#v-hoje');
@@ -856,6 +1177,7 @@ function renderHoje(){
       <div class="t">${m.time}</div>
       <div class="body">${mealLabel(m)}${m.items.length ? dayItemsHTML(m, today) : '<div class="small warn">Sem itens — edita o plano</div>'}
         ${m.sameAs ? `<div class="sub">Igual à refeição das ${m.sameAs}</div>` : ''}
+        ${protMealLine(m, today)}
         ${tipsHTML(m)}
         ${notes.map(n => `<details class="note"><summary>${esc(n.title)}</summary>${itemsHTML(n.items)}</details>`).join('')}
       </div>
@@ -863,7 +1185,7 @@ function renderHoje(){
     </div>`;
   }).join('');
   const gen = medReminders(plan).map(m => `<li>💊 ${esc(m.title)} às <b>${m.time}</b> ${isAcked('r' + m.time) ? '<span class="pill">✓ feito</span>' : toMin(m.time) <= nowMin ? `<button class="btn small" style="padding:2px 10px" onclick="ackNow('r${m.time}')">✓</button>` : ''}</li>`).join('') + (plan.general || []).filter(g => !g.hidden).map(g => `<li>${esc(g.text)}</li>`).join('');
-  el.innerHTML = hero +
+  el.innerHTML = hero + protCardHTML() +
     `<h2>Hoje · ${done.size}/${meals.length} feitas</h2><div class="card" style="padding:4px 16px">${list}</div>` +
     (gen ? `<h2>Lembra-te</h2><div class="card"><ul style="margin:0;padding-left:18px">${gen}</ul></div>` : '') +
     (!avisosAtivos(plan) ? `<div class="card"><b>🔔 Avisos ainda não ativados</b><p class="small muted" style="margin:4px 0 10px">Ativa as notificações para receberes um aviso antes de cada refeição, com o que comer, mesmo com a app fechada.</p><button class="btn primary block" onclick="go('avisos')">Ativar avisos</button></div>` : '');
@@ -941,6 +1263,7 @@ function renderPlano(){
         </div>
         ${(plan.notes || []).map(n => `<div class="small" style="margin-top:10px"><b>${esc(n.title)}</b>${itemsHTML(n.items)}</div>`).join('')}
       </div>` : ''}
+    ${plan ? protPlanCardHTML() : ''}
     ${hist.length ? `<h2>Planos anteriores</h2><div class="card" style="padding:4px 16px">
       ${hist.map(p => `<div class="hist">
         <div><b>${esc(p.name)}</b><div class="small muted">${fmtDate(p.start)}${p.end ? ' → ' + fmtDate(p.end) : ''} · ${p.meals.length} refeições</div></div>
@@ -1099,10 +1422,10 @@ function rmNote(i){ syncDraft(); draft.notes.splice(i, 1); renderEditor(); }
 function addGen(){ syncDraft(); (draft.general ||= []).push({ id: uid(), text: '', time: '09:00', remind: true }); renderEditor(); }
 function rmGen(i){ syncDraft(); draft.general.splice(i, 1); renderEditor(); }
 
-$('#edCancel').onclick = () => { if (['body', 'gym', 'gympaste'].includes($('#sheet').dataset.mode)) return closeSheet(); if (draftIsNew && !confirm('Descartar este plano?')) return; closeEditor(); };
+$('#edCancel').onclick = () => { if (['body', 'gym', 'gympaste', 'prot'].includes($('#sheet').dataset.mode)) return closeSheet(); if (draftIsNew && !confirm('Descartar este plano?')) return; closeEditor(); };
 $('#edSave').onclick = () => {
   if ($('#sheet').dataset.mode === 'body') return saveBodyEntry();
-  if ($('#sheet').dataset.mode === 'gym') return closeSheet();
+  if (['gym', 'prot'].includes($('#sheet').dataset.mode)) return closeSheet();
   if ($('#sheet').dataset.mode === 'gympaste'){ const t = $('#gymPaste').value; if (!t.trim()) return toast('Cola o texto primeiro'); closeSheet(); return importGym(t); }
   syncDraft();
   const d = draft;
@@ -1151,7 +1474,7 @@ function pushPlanPayload(plan){
       for (const n of notesFor(plan, m)) body += (body ? '\n' : '') + `${n.title}: ` + n.items.map(i => i.replace(/\.$/, '')).join('; ');
       const out = { time: m.time, title: m.name || summaryOf(m), body };
       // Sugestão de cada dia (próximos 14) para refeições com opções — o servidor usa a do dia no aviso.
-      if (hasOptions(m)){
+      if (hasOptions(m) || ['pa', 'lanche'].includes(protSlotOf(m))){
         out.sugg = {};
         for (let d = 0; d < 14; d++){
           const day = ymd(new Date(Date.now() + d * 864e5));
