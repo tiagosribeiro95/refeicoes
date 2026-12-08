@@ -118,6 +118,11 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-to
 .exanim img.b{animation:exflip 2.4s steps(1) infinite}
 @keyframes exflip{0%{opacity:0}50%{opacity:1}}
 .exlbl{position:absolute;left:8px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:2px 6px;border-radius:6px}
+/* Suplementação v25 */
+.srow{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.srow:first-child{border-top:none}
+.srow .st{width:44px;flex:none;font-weight:700;font-variant-numeric:tabular-nums;color:var(--brand)}
+.srow.done b{text-decoration:line-through;opacity:.6}
 /* Proteína v24 */
 .pcard .row{align-items:baseline}
 .pcard .big,.big{font-size:20px}
@@ -223,6 +228,9 @@ nav.tabs button.on{color:var(--brand)}
   <!-- AVISOS -->
   <section class="view" id="v-avisos"></section>
 
+  <!-- SUPLEMENTOS -->
+  <section class="view" id="v-supl"></section>
+
   <!-- TREINO -->
   <section class="view" id="v-treino"></section>
 
@@ -235,6 +243,8 @@ nav.tabs button.on{color:var(--brand)}
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Hoje</button>
   <button data-tab="plano">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Plano</button>
+  <button data-tab="supl">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7z"/><path d="M8.5 8.5l7 7"/></svg>Suplem.</button>
   <button data-tab="treino">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Treino</button>
   <button data-tab="corpo">
@@ -262,7 +272,7 @@ nav.tabs button.on{color:var(--brand)}
    Tudo fica no dispositivo (localStorage). O PDF é lido
    localmente com pdf.js; nada é enviado para servidores.
    ========================================================= */
-const APP_VER = 'v24';
+const APP_VER = 'v25';
 const LS_KEY = 'refeicoes.v1';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
@@ -358,7 +368,8 @@ function medTime(m, plan){
 function medReminders(plan){
   return S.settings.meds.filter(m => m.on && m.name && medTime(m, plan))
     .map(m => ({ time: medTime(m, plan), title: 'Tomar ' + m.name.charAt(0).toLowerCase() + m.name.slice(1),
-                 body: m.mode === 'fixed' ? '' : +m.offset ? `${m.offset} min antes da 1.ª refeição` : 'Com a 1.ª refeição' }));
+                 body: m.mode === 'fixed' ? '' : +m.offset ? `${m.offset} min antes da 1.ª refeição` : 'Com a 1.ª refeição' }))
+    .concat(creatReminders(plan));
 }
 
 /* ---------- cópia de segurança no servidor (recuperar com código) ---------- */
@@ -944,6 +955,7 @@ function logBottle(d, ml){
 }
 function logHome(d, g){
   const s = protState().set;
+  creatAckFromHome(d);
   protLog(d, { slot: 'casa', label: g ? `Água ao chegar a casa com ${fmtNum(g)} g de Clear Whey` : 'Água ao chegar a casa', prot: g * s.clearDoseP / s.clearDoseG, ml: s.homeMl });
 }
 function logSnack(d, f){
@@ -1130,7 +1142,189 @@ function protPlanCardHTML(){
   </div>`;
 }
 
+/* =========================================================
+   SUPLEMENTAÇÃO — creatina (reforço → manutenção), vitaminas e as doses de proteína.
+   Sincronizada com o resto: refeição marcada → registo de proteína → dose marcada; avisos ✓ (r+hora) partilhados.
+   ========================================================= */
+const SUPP_DEF = { on: true, loadStart: '2026-12-09', loadDays: 7, doseG: '', tMorning: '08:45', tHome: '18:30', tNight: '22:30', push: true };
+function suppState(){
+  S.supp = S.supp || {};
+  S.supp.creat = Object.assign({}, SUPP_DEF, S.supp.creat || {});
+  S.supp.days = S.supp.days || {};
+  return S.supp;
+}
+const addDays = (d, n) => ymd(new Date(new Date(d + 'T12:00:00').getTime() + n * 864e5));
+function creatPhase(d){
+  const c = suppState().creat;
+  if (!c.on || d < c.loadStart) return null;
+  const end = addDays(c.loadStart, +c.loadDays || 0);
+  return d < end ? { kind: 'load', day: Math.round((dayNum(d) - dayNum(c.loadStart))) + 1, of: +c.loadDays, end } : { kind: 'maint' };
+}
+// Doses de creatina do dia: as que têm hora geram aviso (chave r+hora, igual à dos medicamentos).
+function creatDoses(d){
+  const c = suppState().creat, ph = creatPhase(d); if (!ph) return [];
+  if (ph.kind === 'maint') return [{ key: 'cm', n: 1, label: 'Dose diária', time: c.tMorning, hint: 'Dose diária recomendada no rótulo' }];
+  return [
+    { key: 'cm', n: 1, label: 'Manhã, antes de sair de casa', time: c.tMorning },
+    { key: 'cg', n: 2, label: 'Na garrafa de 1 L', time: '', hint: 'Fica ✓ quando registas a garrafa toda' },
+    { key: 'cc', n: 1, label: 'Ao chegar a casa', time: c.tHome, hint: 'Fica ✓ quando registas a água de casa' },
+    { key: 'cn', n: 1, label: 'À noite', time: c.tNight }
+  ];
+}
+// Horas das doses sem coincidir com as dos medicamentos (a chave do aviso é r+hora).
+function creatTimed(d, plan){
+  const used = new Set(S.settings.meds.filter(m => m.on && m.name).map(m => medTime(m, plan)).filter(Boolean));
+  return creatDoses(d).map(x => { if (!x.time) return x; let t = x.time; while (used.has(t)) t = fromMin(toMin(t) + 1); used.add(t); return Object.assign({}, x, { time: t }); });
+}
+// Avisos da creatina (servidor e "Lembra-te" do Hoje).
+function creatReminders(plan){
+  const c = suppState().creat; if (!c.push) return [];
+  return creatTimed(ymd(new Date()), plan).filter(x => x.time)
+    .map(x => ({ time: x.time, title: `Tomar creatina${x.n > 1 ? ' (' + x.n + ' doses)' : ''}`, body: x.label + (c.doseG ? ` · ${x.n * c.doseG} g` : '') }));
+}
+const creatKeyTime = (d, key) => (creatTimed(d, activePlan()).find(x => x.key === key) || {}).time || null;
+const manualOn = (d, k) => !!(((suppState().days[d] || {}).manual || {})[k]);
+function setManual(d, k, v){
+  const P = suppState(); const day = (P.days[d] ||= {}); day.manual ||= {};
+  if (v) day.manual[k] = 1; else delete day.manual[k];
+  if (!Object.keys(day.manual).length) delete P.days[d];
+}
+function unackLocal(key){
+  sendAck(key, true);
+  if (S.acks && S.acks.date === ymd(new Date())) S.acks.keys = S.acks.keys.filter(k => k !== key);
+}
+// Lista do dia com estado sincronizado.
+function suppItems(d){
+  const today = d === ymd(new Date()), plan = activePlan(), out = [];
+  const c = protOn(d) ? protCalc(d) : null, s = protState().set;
+  for (const x of creatTimed(d, plan)){
+    const t = x.time, acked = today && t && isAcked('r' + t);
+    let via = '';
+    if (x.key === 'cg' && c && c.bottleMl >= s.bottleMl) via = 'garrafa registada';
+    if (x.key === 'cc' && c && c.has('casa')) via = 'água de casa registada';
+    out.push({ grp: 'creat', key: x.key, time: t, title: `${x.label}`, sub: `${x.n} dose${x.n > 1 ? 's' : ''}${suppState().creat.doseG ? ` · ${x.n * suppState().creat.doseG} g` : ''}${x.hint ? ' · ' + x.hint : ''}`,
+      done: !!(acked || via || manualOn(d, x.key)), via, timed: !!t });
+  }
+  for (const m of S.settings.meds.filter(m => m.on && m.name && /vitamin|mineral|suplement/i.test(m.name))){
+    const t = medTime(m, plan); if (!t) continue;
+    out.push({ grp: 'vit', key: 'vit_' + m.id, time: t, title: m.name, sub: m.mode === 'fixed' ? '' : +m.offset ? `${m.offset} min antes da 1.ª refeição` : 'Com a 1.ª refeição', done: !!(today && isAcked('r' + t)) || manualOn(d, 'vit_' + m.id), timed: today });
+  }
+  if (c){
+    const sl = protSlots(plan), bf = bfChoice(d), b = bf !== 'pdf' ? bfParts(bf) : null;
+    if (sl.pa && b && b.a.whey) out.push({ grp: 'prot', key: 'p_bf', time: sl.pa.time, title: `Whey neutra na cevada · ${fmtNum(b.a.whey)} g`, sub: `${g1(b.a.whey * s.wheyP100 / 100)} g de proteína · pequeno-almoço`, done: c.compHas('pa', 'drink'), via: c.compHas('pa', 'drink') ? 'pequeno-almoço registado' : '' });
+    out.push({ grp: 'prot', key: 'p_bottle', time: '', title: `Clear Whey na garrafa · ${fmtNum(s.bottleClearG)} g`, sub: `${fmtNum(c.bottleMl)} de ${fmtNum(s.bottleMl)} ml bebidos · ${g1(c.slotSum('garrafa'))} de ${g1(bottleP(s))} g`, done: c.bottleMl >= s.bottleMl, partial: c.bottleMl > 0 && c.bottleMl < s.bottleMl });
+    if (sl.lanche) out.push({ grp: 'prot', key: 'p_snack', time: sl.lanche.time, title: `Whey neutra no lanche · ${fmtNum(s.snackWheyG)} g (${fmtNum(s.snackWheyG / s.doseadorG)} doseadores)`, sub: `${g1(s.snackWheyG * s.wheyP100 / 100)} g de proteína, com o iogurte magro`, done: c.has('lanche'), via: c.has('lanche') ? 'lanche registado' : '' });
+    const homeWhey = (pDayR(d).entries || []).filter(e => e.slot === 'casa' && e.prot > 0).reduce((a, e) => a + e.prot, 0);
+    out.push({ grp: 'prot', key: 'p_home', time: '', title: 'Clear Whey ao chegar a casa (opcional)', sub: homeWhey ? `${g1(homeWhey)} g de proteína` : 'Conforme o que comeste ou vais jantar', done: homeWhey > 0, optional: true });
+  }
+  return out;
+}
+function suppToggle(d, key){
+  const it = suppItems(d).find(x => x.key === key); if (!it) return;
+  const on = !it.done;
+  if (it.grp === 'creat' || it.grp === 'vit'){
+    if (it.via && !on) return toast(`Marcada porque a ${it.via}. Corrige lá.`, 3500);
+    if (it.timed && d === ymd(new Date())){ if (on){ sendAck('r' + it.time); S.acks = S.acks && S.acks.date === d ? S.acks : { date: d, keys: [] }; if (!S.acks.keys.includes('r' + it.time)) S.acks.keys.push('r' + it.time); } else unackLocal('r' + it.time); }
+    setManual(d, key, on);
+    save(); renderHoje(); return;
+  }
+  // Proteína: marcar = registar (fica igual no cartão da proteína); desmarcar = apagar o registo correspondente.
+  if (key === 'p_bf'){ if (on) logBf(d, 'drink', 1); else delSlotEntries(d, e => e.slot === 'pa' && e.comp === 'drink'); }
+  if (key === 'p_bottle'){ if (on) logBottle(d, 'resto'); else if (confirm('Apagar os registos da garrafa de hoje?')) delSlotEntries(d, e => e.slot === 'garrafa'); }
+  if (key === 'p_snack'){ if (on) logSnack(d, 1); else delSlotEntries(d, e => e.slot === 'lanche'); }
+  if (key === 'p_home' && !on) delSlotEntries(d, e => e.slot === 'casa' && e.prot > 0 && !e.ml);
+}
+function delSlotEntries(d, f){
+  const day = pDayW(d); day.entries = day.entries.filter(e => !f(e)); save(); renderHoje(); renderPlano();
+}
+function homeWhey(d, g){
+  const s = protState().set, has = (pDayR(d).entries || []).some(e => e.slot === 'casa');
+  if (has) protLog(d, { slot: 'casa', label: `Clear Whey na água de casa (${fmtNum(g)} g)`, prot: g * s.clearDoseP / s.clearDoseG, ml: 0 });
+  else logHome(d, g);
+}
+function setCreat(k, v){
+  const c = suppState().creat;
+  if (k === 'on' || k === 'push') c[k] = !!v;
+  else if (k === 'loadStart'){ if (/^\d{4}-\d{2}-\d{2}$/.test(v)) c.loadStart = v; }
+  else if (/^t/.test(k)){ if (/^\d{2}:\d{2}$/.test(v)) c[k] = v; }
+  else if (k === 'doseG'){ const n = numPT(v); c.doseG = n == null ? '' : n; }
+  else { const n = numPT(v); if (n == null || n < 0) return toast('Valor inválido'); c[k] = Math.round(n); }
+  save(); renderHoje(); syncPush();
+}
+function endLoading(){
+  if (!confirm('Passar já à manutenção (só a dose diária)?')) return;
+  const c = suppState().creat, d = ymd(new Date());
+  c.loadDays = Math.max(0, dayNum(d) - dayNum(c.loadStart)); save(); renderHoje(); syncPush(); toast('Creatina: manutenção a partir de hoje');
+}
+function renderSupl(){
+  const el = $('#v-supl'); if (!el) return;
+  const d = ymd(new Date()), items = suppItems(d), c = suppState().creat, ph = creatPhase(d);
+  const req = items.filter(x => !x.optional), nDone = req.filter(x => x.done).length;
+  const row = x => `<div class="srow ${x.done ? 'done' : ''}">
+      <div class="st">${x.time || '—'}</div>
+      <div style="flex:1;min-width:0"><b>${esc(x.title)}</b><div class="small muted">${esc(x.sub || '')}${x.via ? ` <span class="pill">✓ ${esc(x.via)}</span>` : ''}</div>
+        ${x.key === 'p_home' && !x.done ? `<div class="pbtns" style="justify-content:flex-start;margin-top:6px"><button class="btn small" onclick="homeWhey('${d}',${protState().set.clearDoseG / 2})">½ scoop</button><button class="btn small" onclick="homeWhey('${d}',${protState().set.clearDoseG})">1 scoop</button></div>` : ''}
+        ${x.key === 'p_bottle' && !x.done ? `<div class="pbtns" style="justify-content:flex-start;margin-top:6px"><button class="btn small" onclick="logBottle('${d}',250)">+250 ml</button><button class="btn small" onclick="logBottle('${d}',500)">+500 ml</button></div>` : ''}</div>
+      ${x.key === 'p_home' && !x.done ? '' : `<button class="chk ${x.done ? 'on' : ''}" aria-label="Tomado" onclick="suppToggle('${d}','${x.key}')">${x.done ? ICON_CHECK : ''}</button>`}
+    </div>`;
+  const grp = (g, title, extra) => { const xs = items.filter(x => x.grp === g); return xs.length ? `<h2>${title}</h2>${extra || ''}<div class="card" style="padding:2px 16px">${xs.map(row).join('')}</div>` : ''; };
+  const creatHead = !c.on ? '' : !ph ? `<p class="small muted" style="margin:0 4px">Reforço começa a ${fmtDate(c.loadStart)}.</p>`
+    : ph.kind === 'load' ? `<p class="small muted" style="margin:0 4px">Reforço: dia ${ph.day} de ${ph.of} (manutenção a partir de ${fmtDate(ph.end)})</p>` : `<p class="small muted" style="margin:0 4px">Manutenção: só a dose diária recomendada.</p>`;
+  el.innerHTML = `
+    <div class="card hero">
+      <div class="lbl">Hoje</div>
+      <div style="font-size:24px;font-weight:700;margin:4px 0">${nDone} de ${req.length} tomados</div>
+      <div class="pbar"><i style="width:${req.length ? Math.round(nDone / req.length * 100) : 0}%"></i></div>
+      <div class="count" style="margin-top:8px">Sincronizado com o Hoje: ao marcar a refeição ou registar a garrafa, a dose fica marcada.</div>
+    </div>
+    ${c.on ? grp('creat', '💪 Creatina', creatHead) : ''}
+    ${grp('vit', '💊 Vitaminas')}
+    ${protOn(d) ? grp('prot', '🥛 Proteína') : `<h2>🥛 Proteína</h2><div class="card small muted">O plano de proteína começa a ${fmtDate(protState().set.start)}.</div>`}
+    <details class="card"><summary><b>⚙️ Creatina — fases e horas</b></summary><div class="stack" style="margin-top:10px">
+      <label class="row" style="justify-content:flex-start;gap:10px"><input type="checkbox" ${c.on ? 'checked' : ''} onchange="setCreat('on',this.checked)" style="width:auto"> Tomar creatina</label>
+      <div class="row" style="gap:8px"><div style="flex:1"><label class="f">Início do reforço</label><input type="date" value="${c.loadStart}" onchange="setCreat('loadStart',this.value)"></div>
+        <div style="flex:1"><label class="f">Dias de reforço</label><input type="text" inputmode="numeric" value="${c.loadDays}" onchange="setCreat('loadDays',this.value)"></div></div>
+      <div class="row" style="gap:8px"><div style="flex:1"><label class="f">Manhã</label><input type="time" value="${c.tMorning}" onchange="setCreat('tMorning',this.value)"></div>
+        <div style="flex:1"><label class="f">Chegar a casa</label><input type="time" value="${c.tHome}" onchange="setCreat('tHome',this.value)"></div>
+        <div style="flex:1"><label class="f">Noite</label><input type="time" value="${c.tNight}" onchange="setCreat('tNight',this.value)"></div></div>
+      <div><label class="f">Gramas por dose (do rótulo, opcional)</label><input type="text" inputmode="decimal" value="${c.doseG === '' ? '' : fmtNum(c.doseG)}" placeholder="Ex.: o que diz o rótulo da Prozis" onchange="setCreat('doseG',this.value)"></div>
+      <label class="row" style="justify-content:flex-start;gap:10px"><input type="checkbox" ${c.push ? 'checked' : ''} onchange="setCreat('push',this.checked)" style="width:auto"> Avisos no telemóvel para as doses com hora</label>
+      ${ph && ph.kind === 'load' ? '<button class="btn block" onclick="endLoading()">Passar já à manutenção</button>' : ''}
+      <p class="small muted" style="margin:0">As vitaminas e as horas delas mudam-se em Avisos. A proteína e os valores dos rótulos, no cartão 🥛 do Hoje.</p>
+    </div></details>`;
+}
+// Refeição marcada (na app ou no aviso) → regista a proteína dessa refeição se ainda não estiver registada.
+function protAutoFromMeal(time, undo){
+  const d = ymd(new Date()); if (!protOn(d)) return;
+  const meal = (activePlan() || { meals: [] }).meals.find(m => m.time === time); if (!meal) return;
+  const k = protSlotOf(meal);
+  if (undo){
+    const day = protState().days[d]; if (!day || !day.entries) return;
+    const n = day.entries.length; day.entries = day.entries.filter(e => !(e.auto && e.slot === k));
+    if (day.entries.length !== n){ save(); toast('Registo automático da proteína retirado'); }
+    return;
+  }
+  const c = protCalc(d), s = protState().set, add = [];
+  if (k === 'pa' && bfChoice(d) !== 'pdf'){
+    const b = bfParts(bfChoice(d));
+    for (const comp of ['food', 'drink']) if (!c.compHas('pa', comp)) add.push({ slot: 'pa', comp, label: b[comp].short, prot: b[comp].prot, ml: comp === 'drink' ? b.drink.ml || 0 : 0 });
+  }
+  if (k === 'lanche' && !c.has('lanche')) add.push({ slot: 'lanche', label: `Iogurte magro com ${fmtNum(s.snackWheyG)} g de whey neutra`, prot: snackP(s) });
+  if (!add.length) return;
+  const day = pDayW(d), t = new Date().toTimeString().slice(0, 5);
+  for (const e of add) day.entries.push(Object.assign({ id: uid(), t, auto: 1 }, e));
+  save();
+  toast(`Proteína registada: ${g1(add.reduce((a, e) => a + e.prot, 0))} g (corrige se comeste menos)`, 3500);
+}
+// Água de casa registada → a dose de creatina "ao chegar a casa" fica feita (e o aviso pára).
+function creatAckFromHome(d){
+  if (d !== ymd(new Date())) return;
+  const t = creatKeyTime(d, 'cc'); if (!t || isAcked('r' + t)) return;
+  sendAck('r' + t); S.acks = S.acks && S.acks.date === d ? S.acks : { date: d, keys: [] }; S.acks.keys.push('r' + t); save();
+}
+
 function renderHoje(){
+  renderSupl();
   const el = $('#v-hoje');
   const plan = activePlan();
   if (!plan){
@@ -1195,6 +1389,7 @@ function toggleDone(time){
   const undo = s.has(time);
   undo ? s.delete(time) : s.add(time);
   S.done = { [k]: [...s] };   // guarda só o dia atual
+  protAutoFromMeal(time, undo);
   save(); renderHoje();
   sendAck('m' + time, undo);
 }
@@ -1218,14 +1413,14 @@ function applyServerAcks(date, keys){
   if (!Array.isArray(keys) || date !== ymd(new Date())) return;
   let changed = false;
   for (const key of keys){
-    if (key[0] === 'm'){ const s = new Set(S.done[date] || []); if (!s.has(key.slice(1))){ s.add(key.slice(1)); S.done = { [date]: [...s] }; changed = true; } }
+    if (key[0] === 'm'){ const s = new Set(S.done[date] || []); if (!s.has(key.slice(1))){ s.add(key.slice(1)); S.done = { [date]: [...s] }; changed = true; protAutoFromMeal(key.slice(1)); } }
     else { S.acks = S.acks && S.acks.date === date ? S.acks : { date, keys: [] }; if (!S.acks.keys.includes(key)){ S.acks.keys.push(key); changed = true; } }
   }
   if (changed){ save(); renderHoje(); }
 }
 function ackLocal(key){
   if (!key) return;
-  if (key[0] === 'm'){ const k = ymd(new Date()), s = new Set(S.done[k] || []); s.add(key.slice(1)); S.done = { [k]: [...s] }; }
+  if (key[0] === 'm'){ const k = ymd(new Date()), s = new Set(S.done[k] || []); if (!s.has(key.slice(1))) protAutoFromMeal(key.slice(1)); s.add(key.slice(1)); S.done = { [k]: [...s] }; }
   else { const k = ymd(new Date()); S.acks = S.acks && S.acks.date === k ? S.acks : { date: k, keys: [] }; if (!S.acks.keys.includes(key)) S.acks.keys.push(key); }
   save(); renderHoje(); go('hoje');
   toast('✓ Feito — não volta a avisar', 2500);
@@ -2528,7 +2723,7 @@ function drawLine(host, series, field){
 /* =========================================================
    NAVEGAÇÃO
    ========================================================= */
-const TITLES = { hoje: 'Hoje', plano: 'Plano', treino: 'Treino', corpo: 'Corpo', avisos: 'Avisos' };
+const TITLES = { hoje: 'Hoje', plano: 'Plano', supl: 'Suplementação', treino: 'Treino', corpo: 'Corpo', avisos: 'Avisos' };
 function go(tab){
   $$('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + tab));
   $$('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
