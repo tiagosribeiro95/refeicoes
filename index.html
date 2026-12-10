@@ -137,6 +137,11 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-to
 .protline .btn{padding:6px 10px}
 .pentry{display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid var(--line)}
 .pentry input[type=text]{width:58px;flex:none;padding:6px;text-align:right}
+/* Treino v27: deslizar */
+.gx.in-r{animation:gxr .22s ease-out}
+.gx.in-l{animation:gxl .22s ease-out}
+@keyframes gxr{from{transform:translateX(40px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes gxl{from{transform:translateX(-40px);opacity:.3}to{transform:none;opacity:1}}
 /* Treino v26 */
 .wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .wcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 10px 10px;cursor:pointer;text-align:left;color:var(--ink);font:inherit;display:block;width:100%}
@@ -280,7 +285,7 @@ nav.tabs button.on{color:var(--brand)}
    Tudo fica no dispositivo (localStorage). O PDF é lido
    localmente com pdf.js; nada é enviado para servidores.
    ========================================================= */
-const APP_VER = 'v27';
+const APP_VER = 'v28';
 const LS_KEY = 'refeicoes.v1';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
@@ -2171,6 +2176,7 @@ function clearWorkout(){
   save(); renderTreino(); window.scrollTo(0, 0);
 }
 function openWorkout(id){
+  gymView = '';
   const w = WORKOUTS.find(x => x.id === id), d = ymd(new Date()), cur = workoutOf(d);
   $('#edTitle').textContent = w.name;
   $('#edSave').textContent = 'Fechar';
@@ -2254,6 +2260,7 @@ function skipZone(zone){
 const ZONE_TITLE = 'Acrescentar exercícios';
 let zoneSel = null;
 function openZones(){
+  gymView = '';
   zoneSel = zoneSel || 'peito';
   $('#edTitle').textContent = ZONE_TITLE;
   $('#edSave').textContent = 'Fechar';
@@ -2399,7 +2406,7 @@ function importGym(text){
 let gymDate = null, gymAbs = false, gymIdx = 0, restTimer = null;
 const curItems = () => gymAbs ? gymState().plan.abs.exercises.map(e => ({ kind: 'abs', ...e })) : sessionItems(gymState().plan, gymDate);
 function openSession(date, abs, idx){
-  gymDate = date; gymAbs = !!abs;
+  gymDate = date; gymAbs = !!abs; gymView = 'session';
   const items = curItems();
   gymIdx = idx != null ? idx : Math.max(0, items.findIndex(it => !gymLog(date, it.id).status));
   $('#edTitle').textContent = (abs ? 'Abdómen · ' : '') + new Date(date + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -2436,7 +2443,7 @@ function renderSession(){
   const w = { strength: !!(workoutOf(d) && !workoutOf(d).cardio) };
   $('#edBody').innerHTML = `
     <div class="dots">${items.map((x, i) => `<button class="dot ${i === gymIdx ? 'on' : ''} ${gymLog(d, x.id).status || ''}" onclick="gymGo(${i})" aria-label="${esc(x.name)}"></button>`).join('')}
-      <span class="small muted" style="margin-left:auto">${gymIdx + 1} de ${items.length}</span></div>
+      <span class="small muted" style="margin-left:auto">${gymIdx + 1} de ${items.length} · arrasta ↔</span></div>
     ${gymIdx === 0 && !gymAbs && w.strength && plan.warmup && !sets && !st ? `<div class="warnbox" style="margin-bottom:10px">🔥 <b>Aquecimento:</b> ${esc(plan.warmup)}</div>` : ''}
     <div class="gx st-${st}">
       ${bigImg(m)}
@@ -2500,7 +2507,9 @@ function gymGo(i){
     const items = curItems(), done = items.filter(x => gymLog(gymDate, x.id).status === 'concluido').length;
     closeSheet(); renderTreino(); toast(done === n ? 'Treino completo! 💪' : `Treino: ${done} de ${n} feitos`, 3000); return;
   }
+  const dir = i > gymIdx ? 'in-r' : i < gymIdx ? 'in-l' : '';
   gymIdx = Math.max(0, i); renderSession(); $('#sheet').scrollTop = 0;
+  const g = $('#edBody .gx'); if (g && dir) g.classList.add(dir);
 }
 function gymSet(){
   const id = curId(), G = gymState(), d = gymDate;
@@ -2752,7 +2761,22 @@ function saveBodyEntry(){
   save(); closeSheet(); renderCorpo(); toast('Registo guardado ✓');
 }
 function delBodyEntry(id){ if (!confirm('Apagar este registo?')) return; const B = bodyState(); B.entries = B.entries.filter(e => e.id !== id); save(); closeSheet(); renderCorpo(); }
-function closeSheet(){ $('#edCancel').style.visibility = ''; $('#sheet').classList.remove('on'); delete $('#sheet').dataset.mode; document.body.style.overflow = ''; }
+// Treino guiado: arrastar para o lado muda de exercício (não nas faixas que já deslizam nem nos campos).
+let gymView = '', swX = null, swY = null, swOk = false;
+$('#sheet').addEventListener('touchstart', e => {
+  const t = e.touches[0]; swX = t.clientX; swY = t.clientY;
+  swOk = gymView === 'session' && $('#sheet').dataset.mode === 'gym' && e.touches.length === 1 && !e.target.closest('.alts,.chips,input,textarea,select,.stpr,.restbar');
+}, { passive: true });
+$('#sheet').addEventListener('touchend', e => {
+  if (!swOk) return; swOk = false;
+  const t = e.changedTouches[0], dx = t.clientX - swX, dy = t.clientY - swY;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+  const n = curItems().length, ni = gymIdx + (dx < 0 ? 1 : -1);
+  if (ni < 0) return toast('Já estás no primeiro exercício', 1200);
+  if (ni >= n) return toast('É o último — toca em "Fim do treino"', 1600);
+  gymGo(ni);
+}, { passive: true });
+function closeSheet(){ gymView = ''; $('#edCancel').style.visibility = ''; $('#sheet').classList.remove('on'); delete $('#sheet').dataset.mode; document.body.style.overflow = ''; }
 
 // Gráfico de linha (SVG): 1 série, 2px, pontos, grelha discreta, tooltip ao tocar/passar.
 function drawLine(host, series, field){
